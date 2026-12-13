@@ -1,6 +1,6 @@
 import type { Client } from '@libsql/client/web';
 import { useCallback, useEffect, useState } from 'react';
-import { discoverWorkspaces, workspaceList, type Workspace } from '../data/workspaces';
+import { discoverWorkspaces, workspaceCacheKey, workspaceList, type Workspace } from '../data/workspaces';
 import { kvGetItem, kvSetItem } from '../storage/asyncStorageSafe';
 
 export type RemoteNotebook = { client: Client; database: string; tenantId: string; device: boolean };
@@ -20,7 +20,7 @@ export function useWorkspaces(remote: RemoteNotebook | null, online: boolean) {
       return;
     }
     let stale = false;
-    const cacheKey = 'mnemo_workspaces:' + database;
+    const cacheKey = workspaceCacheKey(database ?? '');
     async function load(current: Client) {
       setStatus('loading');
       if (database) {

@@ -2,7 +2,7 @@ import type { Client } from '@libsql/client/web';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { InteractionManager } from 'react-native';
 import { createTursoClient } from '../data/turso';
-import { databaseKey } from '../data/workspaces';
+import { databaseKey, workspaceCacheKey } from '../data/workspaces';
 import { useWorkspaces, type RemoteNotebook } from '../hooks/useWorkspaces';
 import { useNetworkOnline } from '../hooks/useNetworkOnline';
 import { runFlushOutbox } from '../sync/persist';
@@ -78,7 +78,7 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
 
   const clearCredentials = useCallback(async () => {
     await clearConnection();
-    if (remote?.database) await kvRemoveItem('mnemo_workspaces:' + remote.database);
+    if (remote?.database) await kvRemoveItem(workspaceCacheKey(remote.database));
     setRemote(null);
     setLastError(null);
   }, [remote]);

@@ -24,11 +24,20 @@ it('lists named and empty desktop workspaces alongside legacy tenants without le
   const rows = workspaceList(JSON.stringify(profiles),
     ['legacy', 'default', 'same', 'archived', 'local', 'gone', 'other', null, 'bad/id'], db);
   expect(rows).toEqual([
-    { id: 'default', name: 'My notes' }, { id: 'empty', name: 'Projects' },
-    { id: 'same', name: 'Projects' }, { id: 'legacy', name: 'legacy' },
+    { id: 'default', name: 'My notes / Projects' }, { id: 'empty', name: 'Projects' },
+    { id: 'legacy', name: 'legacy' },
   ]);
   expect(workspaceList(JSON.stringify({ workspaces: rows }), [], db, true)).toEqual(rows);
   expect(databaseKey('libsql://user:pass@notes.example/?token=private')).toBe(db);
+});
+
+it('maps dedicated profiles to default on the same server and never to the profile ID', () => {
+  const profiles = JSON.stringify({ workspaces: [
+    { id: 'team', name: 'Team', storage: { mode: 'remote', libsqlUrl: 'https://notes.example/' } },
+    { id: 'old', archivedAt: '2026-01-01', storage: { mode: 'remote', tursoUrl: 'libsql://notes.example' } },
+  ] });
+  expect(workspaceList(profiles, ['team', 'old'], db)).toEqual([{ id: 'default', name: 'Team' }]);
+  expect(workspaceList(profiles, ['team', 'old'], 'different.example')).toEqual([{ id: 'default', name: 'Default' }]);
 });
 
 it('supports older databases but does not expose archived tenants after a failed profile read', async () => {

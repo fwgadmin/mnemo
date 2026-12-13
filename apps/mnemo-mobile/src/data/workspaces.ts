@@ -3,6 +3,8 @@ import { getAppKv } from './turso';
 
 export type Workspace = { id: string; name: string };
 
+export const workspaceCacheKey = (database: string) => 'mnemo_workspaces_v2:' + database;
+
 export function databaseKey(url: string): string {
   try {
     const parsed = new URL(url);
@@ -22,19 +24,36 @@ export function workspaceList(raw: string | null, tenants: unknown[], database: 
   const hidden = new Set<string>(Array.isArray(data?.deletedWorkspaceIds) ? data.deletedWorkspaceIds : []);
   hidden.delete('default');
   const entries = new Map<string, string>();
+  const defaultAliases = new Set<string>();
   if (!cached) entries.set('default', 'Default');
   for (const profile of Array.isArray(data?.workspaces) ? data.workspaces : []) {
     const id = typeof profile?.id === 'string' ? profile.id.trim() : '';
     if (!validId(id)) continue;
     const storage = profile.storage;
-    const otherDatabase = storage?.mode === 'remote' &&
-      (!database || databaseKey(storage.tursoUrl || storage.libsqlUrl) !== database);
-    if ((id !== 'default' && profile.archivedAt) || storage?.mode === 'sqlite' || otherDatabase) {
+    if ((id !== 'default' && profile.archivedAt) || hidden.has(id) || storage?.mode === 'sqlite') {
       hidden.add(id);
       continue;
     }
     const name = typeof profile.name === 'string' ? profile.name.trim() : '';
-    entries.set(id, name && name.length <= 128 ? name : id);
+    const label = name && name.length <= (cached ? 512 : 128) ? name : id;
+    // Desktop storeResolver uses tenant "default" in a dedicated remote store.
+    // Never offer its profile ID as a separate notebook, even if old rows exist.
+    if (storage?.mode === 'remote') {
+      hidden.add(id);
+      if (database && databaseKey(storage.tursoUrl || storage.libsqlUrl) === database) {
+        defaultAliases.add(label);
+      }
+      continue;
+    }
+    entries.set(id, label);
+  }
+  if (defaultAliases.size) {
+    const original = entries.get('default');
+    const labels = new Set<string>();
+    if (!hidden.has('default') && original && original !== 'Default') labels.add(original);
+    for (const alias of defaultAliases) labels.add(alias);
+    entries.set('default', [...labels].join(' / '));
+    hidden.delete('default');
   }
   for (const id of tenants) {
     if (validId(id) && !entries.has(id)) entries.set(id, id);
