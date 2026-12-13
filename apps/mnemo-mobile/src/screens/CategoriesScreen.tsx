@@ -34,6 +34,7 @@ import {
 import { useMobileNav } from '../navigation/MobileNavContext';
 import { loadCategoriesViewMode, saveCategoriesViewMode, type CategoriesViewMode } from '../storage/mobileSettings';
 import type { NoteListItem } from '../types';
+import { WorkspacePicker } from '../components/WorkspacePicker';
 import { UI_RADIUS, useAppTheme } from '../theme/theme';
 import { loadNotesWithFallback } from '../sync/persist';
 
@@ -303,11 +304,7 @@ export function CategoriesScreen({ refreshToken = 0 }: { refreshToken?: number }
         <View style={styles.headerRow}>
           <View style={styles.headerTitles}>
             <Text style={[styles.title, { color: theme.text }]}>Categories</Text>
-            {!configured ? (
-              <Text style={[styles.hint, { color: theme.textMuted }]}>
-                On this device
-              </Text>
-            ) : null}
+            <WorkspacePicker />
             {error ? <Text style={[styles.err, { color: theme.danger }]}>{error}</Text> : null}
             {configured && fromCache ? (
               <Text style={[styles.cacheHint, { color: theme.textMuted }]}>
@@ -456,7 +453,6 @@ const styles = StyleSheet.create({
   },
   segmentText: { fontSize: 14, fontWeight: '600' },
   title: { fontSize: 28, fontWeight: '700' },
-  hint: { fontSize: 14, marginTop: 4 },
   err: { marginTop: 8, fontSize: 14 },
   cacheHint: { marginTop: 6, fontSize: 13 },
   search: {

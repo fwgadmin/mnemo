@@ -5,8 +5,9 @@ Mnemo for iPhone and Android opens directly into a device notebook. Tap **+** to
 ## Where notes live
 
 - Device notes live in a SQLite database in this installation. They work offline and never enter the Turso outbox. Uninstalling the app or clearing its data can delete them. Keep a separate copy of important text.
-- To use a desktop vault, open **Settings**, enter the Turso database URL, token and tenant, then tap **Save & connect**. Use a current Mnemo database with the Markdown and sheet migrations. Mobile edits Markdown notes only.
-- Connecting switches to a separate notebook. Disconnect to see your device notes again. Switching does not copy notes.
+- To use a desktop vault, open **Settings**, enter the Turso database URL and token, then tap **Save & connect**. Leave **Workspace ID (advanced)** at `default` unless you want to enter a specific ID. Mobile edits Markdown notes only.
+- Under **Notes** or **Categories**, tap **Workspace** and choose a synced workspace or **On this device**. The phone remembers your choice and keeps your connection. Switching does not copy notes or change the desktop selection.
+- The list shows desktop profiles in this database and any older workspace IDs with notes. Use **Refresh** after desktop changes. Desktop-only SQLite workspaces and profiles using a different database need separate access. Offline edits sync when you reopen their workspace online.
 - In the connected notebook, recently opened notes are cached and edits can queue offline. Reconnect and refresh before changing servers or removing the app. Avoid reusing a tenant name across unrelated servers on the same installation because the cache and queue use tenant IDs.
 - Credentials use SecureStore where available. Development builds without the native module may use fallback storage. Never commit credentials.
 

@@ -7,6 +7,7 @@
 const KEY_URL = 'mnemo_turso_url';
 const KEY_TOKEN = 'mnemo_turso_token';
 const KEY_TENANT = 'mnemo_tenant_id';
+const KEY_MODE = 'mnemo_notebook_mode';
 
 type SecureStoreModule = {
   getItemAsync: (key: string, options?: object) => Promise<string | null>;
@@ -210,14 +211,24 @@ export async function loadConnection(): Promise<StoredConnection | null> {
   };
 }
 
+export async function usingDeviceNotes(): Promise<boolean> {
+  return (await getItem(KEY_MODE)) === 'device';
+}
+
+// Keep the saved database and its last workspace when returning to local notes.
+export async function saveWorkspace(id: string | null): Promise<void> {
+  if (id !== null) await setItem(KEY_TENANT, id);
+  await setItem(KEY_MODE, id === null ? 'device' : 'remote');
+}
+
 export async function saveConnection(input: StoredConnection): Promise<void> {
   await Promise.all([
     setItem(KEY_URL, input.url.trim()),
     setItem(KEY_TOKEN, input.token.trim()),
-    setItem(KEY_TENANT, input.tenantId.trim() || 'default'),
+    saveWorkspace(input.tenantId.trim() || 'default'),
   ]);
 }
 
 export async function clearConnection(): Promise<void> {
-  await Promise.all([removeItem(KEY_URL), removeItem(KEY_TOKEN), removeItem(KEY_TENANT)]);
+  await Promise.all([KEY_URL, KEY_TOKEN, KEY_TENANT, KEY_MODE].map(removeItem));
 }

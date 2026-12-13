@@ -30,7 +30,7 @@ export function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { navigate } = useMobileNav();
   const { mode, setMode } = useThemePreference();
-  const { applyCredentials, clearCredentials, configured, lastError } = useConnection();
+  const { applyCredentials, clearCredentials, configured, hasConnection, lastError } = useConnection();
 
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
@@ -164,7 +164,7 @@ export function SettingsScreen() {
         </View>
 
         <Text style={{ color: theme.textMuted, marginTop: 8 }}>
-          Connecting switches notebooks. Notes saved on this device stay here and are never uploaded.
+          Tap Workspace under Notes or Categories to switch without disconnecting. Device notes stay on this phone.
         </Text>
         <Text style={[styles.label, { color: theme.textMuted }]}>Database URL</Text>
         <TextInput
@@ -189,7 +189,7 @@ export function SettingsScreen() {
           autoCorrect={false}
         />
 
-        <Text style={[styles.label, { color: theme.textMuted }]}>Tenant ID</Text>
+        <Text style={[styles.label, { color: theme.textMuted }]}>Workspace ID (advanced)</Text>
         <TextInput
           style={[styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
           value={tenantId}
@@ -197,6 +197,7 @@ export function SettingsScreen() {
           placeholder="default"
           placeholderTextColor={theme.textMuted}
           autoCapitalize="none"
+          autoCorrect={false}
         />
 
         <Pressable
@@ -210,9 +211,11 @@ export function SettingsScreen() {
           )}
         </Pressable>
 
-        <Pressable onPress={onClear} style={styles.clearWrap}>
-          <Text style={{ color: theme.danger, fontSize: 15 }}>Disconnect and show device notes</Text>
-        </Pressable>
+        {hasConnection && (
+          <Pressable onPress={onClear} style={styles.clearWrap}>
+            <Text style={{ color: theme.danger, fontSize: 15 }}>Forget Turso connection</Text>
+          </Pressable>
+        )}
 
         <Text style={[styles.h1, { color: theme.text, marginTop: 32 }]}>Legal</Text>
         <Text style={[styles.help, { color: theme.textMuted }]}>

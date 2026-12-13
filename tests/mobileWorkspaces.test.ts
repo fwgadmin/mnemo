@@ -1,0 +1,66 @@
+import { expect, it, vi } from 'vitest';
+import { databaseKey, discoverWorkspaces, workspaceList } from '../apps/mnemo-mobile/src/data/workspaces';
+import { getBacklinks } from '../apps/mnemo-mobile/src/data/turso';
+import {
+  clearConnection, loadConnection, saveConnection, saveWorkspace, usingDeviceNotes,
+} from '../apps/mnemo-mobile/src/storage/connectionCredentials';
+
+const db = 'notes.example';
+const clientWith = (execute: ReturnType<typeof vi.fn>) => ({ execute }) as unknown as Parameters<typeof discoverWorkspaces>[0];
+
+it('lists named and empty desktop workspaces alongside legacy tenants without leaking storage data', () => {
+  const profiles = {
+    workspaces: [
+      { id: 'default', name: 'My notes' },
+      { id: 'empty', name: 'Projects' },
+      { id: 'same', name: 'Projects', storage: { mode: 'remote', tursoUrl: 'libsql://notes.example', tursoToken: 'private' } },
+      { id: 'local', storage: { mode: 'sqlite' } },
+      { id: 'other', storage: { mode: 'remote', libsqlUrl: 'https://other.example' } },
+      { id: 'archived', archivedAt: '2026-01-01T00:00:00Z' },
+      { id: 'invalid name' },
+    ],
+    deletedWorkspaceIds: ['gone'],
+  };
+  const rows = workspaceList(JSON.stringify(profiles),
+    ['legacy', 'default', 'same', 'archived', 'local', 'gone', 'other', null, 'bad/id'], db);
+  expect(rows).toEqual([
+    { id: 'default', name: 'My notes' }, { id: 'empty', name: 'Projects' },
+    { id: 'same', name: 'Projects' }, { id: 'legacy', name: 'legacy' },
+  ]);
+  expect(workspaceList(JSON.stringify({ workspaces: rows }), [], db, true)).toEqual(rows);
+  expect(databaseKey('libsql://user:pass@notes.example/?token=private')).toBe(db);
+});
+
+it('supports older databases but does not expose archived tenants after a failed profile read', async () => {
+  const execute = vi.fn().mockRejectedValueOnce(new Error('no such table: app_kv'))
+    .mockResolvedValueOnce({ rows: [{ tenant_id: 'team' }] });
+  expect(await discoverWorkspaces(clientWith(execute), db)).toEqual([
+    { id: 'default', name: 'Default' }, { id: 'team', name: 'team' },
+  ]);
+  expect(execute.mock.calls[0][0].args).toEqual(['workspace_profiles']);
+  execute.mockRejectedValueOnce(new Error('offline'));
+  await expect(discoverWorkspaces(clientWith(execute), db)).rejects.toThrow('offline');
+  expect(execute).toHaveBeenCalledTimes(3);
+});
+
+it('remembers device mode without losing the last remote selection or credentials', async () => {
+  const connection = { url: 'libsql://notes.example', token: 'test', tenantId: 'default' };
+  await saveConnection(connection);
+  await saveWorkspace('team');
+  await saveWorkspace(null);
+  expect(await usingDeviceNotes()).toBe(true);
+  expect(await loadConnection()).toEqual({ ...connection, tenantId: 'team' });
+  await saveWorkspace('device');
+  expect(await usingDeviceNotes()).toBe(false);
+  expect((await loadConnection())?.tenantId).toBe('device');
+  await clearConnection();
+  expect(await loadConnection()).toBeNull();
+});
+
+it('limits backlinks to the selected workspace', async () => {
+  const execute = vi.fn().mockResolvedValue({ rows: [] });
+  await getBacklinks(clientWith(execute), 'note', 'team');
+  expect(execute).toHaveBeenCalledWith({
+    sql: expect.stringContaining('n.tenant_id = ?'), args: ['note', 'team'],
+  });
+});
