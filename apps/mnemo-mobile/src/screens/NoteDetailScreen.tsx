@@ -83,7 +83,7 @@ export function NoteDetailScreen() {
         setBacklinks(await device.backlinks(n));
       } else if (isOnline) {
         try {
-          const bl = await getBacklinks(client, noteId);
+          const bl = await getBacklinks(client, noteId, tenantId);
           setBacklinks(bl);
         } catch {
           setBacklinks([]);

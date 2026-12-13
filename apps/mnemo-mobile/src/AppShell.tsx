@@ -12,7 +12,7 @@ import { useAppTheme } from './theme/theme';
 function AppInner() {
   const { resolvedScheme } = useThemePreference();
   const theme = useAppTheme();
-  const { bootstrapping } = useConnection();
+  const { bootstrapping, workspaceKey } = useConnection();
 
   useEffect(() => {
     void SplashScreen.hideAsync().catch(() => {});
@@ -28,7 +28,7 @@ function AppInner() {
   }
 
   return (
-    <CategoryColorsProvider>
+    <CategoryColorsProvider key={workspaceKey}>
       <View style={[styles.appRoot, { backgroundColor: theme.background }]}>
         <RootNavigator />
         <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />

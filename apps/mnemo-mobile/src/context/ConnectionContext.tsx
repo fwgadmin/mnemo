@@ -1,10 +1,16 @@
 import type { Client } from '@libsql/client/web';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { InteractionManager } from 'react-native';
 import { createTursoClient } from '../data/turso';
+import { databaseKey, workspaceCacheKey } from '../data/workspaces';
+import { useWorkspaces, type RemoteNotebook } from '../hooks/useWorkspaces';
 import { useNetworkOnline } from '../hooks/useNetworkOnline';
 import { runFlushOutbox } from '../sync/persist';
-import { clearConnection, loadConnection, saveConnection, type StoredConnection } from '../storage/connectionCredentials';
+import {
+  clearConnection, configuredWorkspace, loadConnection, saveConnection, saveWorkspace, usingDeviceNotes,
+  type StoredConnection,
+} from '../storage/connectionCredentials';
+import { kvRemoveItem } from '../storage/asyncStorageSafe';
 
 type ConnectionState = {
   client: Client | null;
@@ -15,7 +21,10 @@ type ConnectionState = {
   isOnline: boolean;
 };
 
-type ConnectionContextValue = ConnectionState & {
+type ConnectionContextValue = ConnectionState & ReturnType<typeof useWorkspaces> & {
+  workspaceKey: string;
+  hasConnection: boolean;
+  switchWorkspace: (id: string | null) => Promise<void>;
   refreshClient: () => Promise<void>;
   applyCredentials: (c: StoredConnection) => Promise<void>;
   clearCredentials: () => Promise<void>;
@@ -25,26 +34,42 @@ type ConnectionContextValue = ConnectionState & {
 const ConnectionContext = createContext<ConnectionContextValue | null>(null);
 
 export function ConnectionProvider({ children }: { children: React.ReactNode }) {
-  const [client, setClient] = useState<Client | null>(null);
-  const [tenantId, setTenantId] = useState('default');
+  const [remote, setRemote] = useState<RemoteNotebook | null>(null);
+  const client = remote && !remote.device ? remote.client : null;
+  const tenantId = client && remote ? remote.tenantId : 'default';
   const [bootstrapping, setBootstrapping] = useState(true);
   const [lastError, setLastError] = useState<string | null>(null);
   const isOnline = useNetworkOnline();
+  const { workspaces, workspaceStatus, refreshWorkspaces } = useWorkspaces(remote, isOnline);
+
+  // Both tab pickers share this guard, including while a modal is being dismissed.
+  const switching = useRef(false);
+  const switchWorkspace = useCallback(async (id: string | null) => {
+    if (switching.current || !remote || (id !== null && !workspaces.some(row => row.id === id))) return;
+    switching.current = true;
+    try {
+      await saveWorkspace(id);
+      setRemote(current => current?.client === remote.client
+        ? { ...current, tenantId: id ?? current.tenantId, device: id === null }
+        : current);
+    } finally {
+      switching.current = false;
+    }
+  }, [remote, workspaces]);
 
   const refreshClient = useCallback(async () => {
     setLastError(null);
-    const stored = await loadConnection();
+    const [stored, device] = await Promise.all([loadConnection(), usingDeviceNotes()]);
     if (!stored) {
-      setClient(null);
-      setTenantId('default');
+      setRemote(null);
       return;
     }
     try {
       const c = createTursoClient(stored.url, stored.token);
-      setClient(c);
-      setTenantId(stored.tenantId);
+      const manualId = await configuredWorkspace(stored.tenantId);
+      setRemote({ client: c, database: databaseKey(stored.url), tenantId: stored.tenantId, manualId, device });
     } catch (e) {
-      setClient(null);
+      setRemote(null);
       setLastError(e instanceof Error ? e.message : String(e));
     }
   }, []);
@@ -56,17 +81,16 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
       args: [c.tenantId],
     });
     await saveConnection(c);
-    setClient(next);
-    setTenantId(c.tenantId);
+    setRemote({ client: next, database: databaseKey(c.url), tenantId: c.tenantId, manualId: c.tenantId, device: false });
     setLastError(null);
   }, []);
 
   const clearCredentials = useCallback(async () => {
     await clearConnection();
-    setClient(null);
-    setTenantId('default');
+    if (remote?.database) await kvRemoveItem(workspaceCacheKey(remote.database));
+    setRemote(null);
     setLastError(null);
-  }, []);
+  }, [remote]);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +132,12 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
       client,
       tenantId,
       configured: !!client,
+      hasConnection: !!remote,
+      workspaceKey: client ? JSON.stringify([remote?.database, tenantId]) : 'device',
+      switchWorkspace,
+      workspaces,
+      workspaceStatus,
+      refreshWorkspaces,
       bootstrapping,
       lastError,
       isOnline,
@@ -116,7 +146,8 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
       clearCredentials,
       flushSync,
     }),
-    [client, tenantId, bootstrapping, lastError, isOnline, refreshClient, applyCredentials, clearCredentials, flushSync],
+    [client, tenantId, bootstrapping, lastError, isOnline, refreshClient, applyCredentials, clearCredentials, flushSync,
+      remote, switchWorkspace, workspaces, workspaceStatus, refreshWorkspaces],
   );
 
   return <ConnectionContext.Provider value={value}>{children}</ConnectionContext.Provider>;

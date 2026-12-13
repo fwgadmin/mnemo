@@ -146,14 +146,14 @@ export async function searchNotes(
   }
 }
 
-export async function getBacklinks(client: Client, noteId: string): Promise<NoteListItem[]> {
+export async function getBacklinks(client: Client, noteId: string, tenantId: string): Promise<NoteListItem[]> {
   const result = await client.execute({
     sql: `SELECT n.ref, n.id, n.title, substr(n.body, 1, 120) AS snippet, n.tags, n.created_at, n.updated_at
           FROM note_links nl
           JOIN notes n ON n.id = nl.source_id
-          WHERE nl.target_id = ? AND n.kind = 'markdown'
+          WHERE nl.target_id = ? AND n.tenant_id = ? AND n.kind = 'markdown'
           ORDER BY n.updated_at DESC`,
-    args: [noteId],
+    args: [noteId, tenantId],
   });
   return result.rows.map(row => ({
     ref: row['ref'] as number,

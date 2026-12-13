@@ -25,6 +25,7 @@ import {
 } from '../navigation/MainTabContext';
 import { useMobileNav } from '../navigation/MobileNavContext';
 import type { NoteListItem } from '../types';
+import { WorkspacePicker } from '../components/WorkspacePicker';
 import { UI_RADIUS, useAppTheme } from '../theme/theme';
 
 export function NotesListScreen({ refreshToken = 0 }: { refreshToken?: number }) {
@@ -119,11 +120,7 @@ export function NotesListScreen({ refreshToken = 0 }: { refreshToken?: number })
         <View style={styles.headerRow}>
           <View style={styles.headerTitles}>
             <Text style={[styles.title, { color: theme.text }]}>Notes</Text>
-            {!configured ? (
-              <Text style={[styles.hint, { color: theme.textMuted }]}>
-                On this device
-              </Text>
-            ) : null}
+            <WorkspacePicker />
             {error ? <Text style={[styles.err, { color: theme.danger }]}>{error}</Text> : null}
             {configured && fromCache ? (
               <Text style={[styles.cacheHint, { color: theme.textMuted }]}>
@@ -237,7 +234,6 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
   headerTitles: { flex: 1, minWidth: 0 },
   title: { fontSize: 28, fontWeight: '700' },
-  hint: { fontSize: 14, marginTop: 4 },
   err: { marginTop: 8, fontSize: 14 },
   cacheHint: { marginTop: 6, fontSize: 13 },
   search: {
