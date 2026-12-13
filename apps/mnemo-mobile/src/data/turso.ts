@@ -52,7 +52,7 @@ export async function getNote(client: Client, id: string): Promise<Note | null> 
     args: [id],
   });
   const row = result.rows[0];
-  if (!row) return null;
+  if (!row || row['kind'] === 'sheet') return null;
   const links = await loadOutgoingLinkIds(client, id);
   return rowToNote(id, row as Record<string, unknown>, links);
 }
@@ -60,7 +60,7 @@ export async function getNote(client: Client, id: string): Promise<Note | null> 
 export async function listNotes(client: Client, tenantId: string = 'default'): Promise<NoteListItem[]> {
   const result = await client.execute({
     sql: `SELECT ref, id, title, substr(body, 1, 120) AS snippet, tags, created_at, updated_at, hide_header
-          FROM notes WHERE tenant_id = ? ORDER BY updated_at DESC`,
+          FROM notes WHERE tenant_id = ? AND kind = 'markdown' ORDER BY updated_at DESC`,
     args: [tenantId],
   });
   return result.rows.map(row => ({
@@ -81,7 +81,7 @@ export async function resolveTitle(
   tenantId: string = 'default',
 ): Promise<string | null> {
   const result = await client.execute({
-    sql: 'SELECT id FROM notes WHERE title = ? AND tenant_id = ? LIMIT 1',
+    sql: "SELECT id FROM notes WHERE title = ? AND tenant_id = ? AND kind = 'markdown' LIMIT 1",
     args: [title, tenantId],
   });
   const row = result.rows[0];
@@ -120,7 +120,7 @@ export async function searchNotes(
             FROM notes_fts
             JOIN notes n ON n.rowid = notes_fts.rowid
             WHERE notes_fts MATCH ?
-              AND n.tenant_id = ?
+              AND n.tenant_id = ? AND n.kind = 'markdown'
             ORDER BY notes_fts.rank
             LIMIT 50`,
       args: [fts, tenantId],
@@ -138,7 +138,7 @@ export async function searchNotes(
     }
     const result = await client.execute({
       sql: `SELECT ref, id, title, body, tags, created_at, updated_at, hide_header FROM notes
-            WHERE tenant_id = ? AND ${conds}
+            WHERE tenant_id = ? AND kind = 'markdown' AND ${conds}
             LIMIT 50`,
       args,
     });
@@ -151,7 +151,7 @@ export async function getBacklinks(client: Client, noteId: string): Promise<Note
     sql: `SELECT n.ref, n.id, n.title, substr(n.body, 1, 120) AS snippet, n.tags, n.created_at, n.updated_at
           FROM note_links nl
           JOIN notes n ON n.id = nl.source_id
-          WHERE nl.target_id = ?
+          WHERE nl.target_id = ? AND n.kind = 'markdown'
           ORDER BY n.updated_at DESC`,
     args: [noteId],
   });
@@ -220,9 +220,9 @@ export async function createNote(client: Client, input: CreateNoteInput): Promis
   return note;
 }
 
-export async function updateNote(client: Client, input: UpdateNoteInput): Promise<Note | null> {
+export async function updateNote(client: Client, input: UpdateNoteInput, tenantId: string): Promise<Note | null> {
   const existing = await getNote(client, input.id);
-  if (!existing) return null;
+  if (!existing || existing.tenantId !== tenantId) return null;
 
   const now = new Date().toISOString();
   const title = input.title ?? existing.title;
@@ -231,8 +231,8 @@ export async function updateNote(client: Client, input: UpdateNoteInput): Promis
   const hideHeader = input.hideHeader !== undefined ? input.hideHeader : existing.hideHeader;
 
   await client.execute({
-    sql: `UPDATE notes SET title = ?, body = ?, tags = ?, updated_at = ?, hide_header = ? WHERE id = ?`,
-    args: [title, body, JSON.stringify(tags), now, hideHeader ? 1 : 0, input.id],
+    sql: `UPDATE notes SET title = ?, body = ?, tags = ?, updated_at = ?, hide_header = ? WHERE id = ? AND tenant_id = ? AND kind = 'markdown'`,
+    args: [title, body, JSON.stringify(tags), now, hideHeader ? 1 : 0, input.id, tenantId],
   });
   await client.execute({
     sql: 'DELETE FROM note_tombstones WHERE id = ? AND deleted_at < ?',
@@ -254,6 +254,7 @@ export async function deleteNote(
     args: [id],
   });
   const row = existing.rows[0];
+  if (row && tenantId && row['tenant_id'] !== tenantId) throw new Error('Note unavailable');
   if (row && (row['updated_at'] as string) > deletedAt) return false;
   const tenant = (row?.['tenant_id'] as string | undefined) ?? tenantId;
   if (!tenant) return false;

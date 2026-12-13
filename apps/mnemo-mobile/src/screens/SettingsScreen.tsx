@@ -71,7 +71,7 @@ export function SettingsScreen() {
   }, [url, token, tenantId, applyCredentials]);
 
   const onClear = useCallback(() => {
-    Alert.alert('Clear credentials?', 'You will need to enter URL and token again.', [
+    Alert.alert('Clear credentials?', 'Your device notes will reappear. Reconnect to see synced notes again.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Clear',
@@ -134,7 +134,7 @@ export function SettingsScreen() {
           ))}
         </View>
 
-        <Text style={[styles.h1, { color: theme.text, marginTop: 28 }]}>Database (Turso)</Text>
+        <Text style={[styles.h1, { color: theme.text, marginTop: 28 }]}>Optional Turso sync</Text>
         <Text style={[styles.help, { color: theme.textMuted }]}>
           Use the same libsql URL and token as Mnemo desktop if you want a shared vault. Credentials are stored in the
           device secure store (or a fallback) and persist across launches.
@@ -157,12 +157,15 @@ export function SettingsScreen() {
             style={[
               styles.statusBadgeInner,
               styles.statusBadgeValue,
-              { color: configured ? STATUS_CONNECTED_TEXT : theme.danger },
+              { color: configured ? STATUS_CONNECTED_TEXT : theme.textMuted },
             ]}>
-            {configured ? 'Connected' : 'Not Connected'}
+            {configured ? 'Turso notebook' : 'On this device'}
           </Text>
         </View>
 
+        <Text style={{ color: theme.textMuted, marginTop: 8 }}>
+          Connecting switches notebooks. Notes saved on this device stay here and are never uploaded.
+        </Text>
         <Text style={[styles.label, { color: theme.textMuted }]}>Database URL</Text>
         <TextInput
           style={[styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
@@ -208,7 +211,7 @@ export function SettingsScreen() {
         </Pressable>
 
         <Pressable onPress={onClear} style={styles.clearWrap}>
-          <Text style={{ color: theme.danger, fontSize: 15 }}>Clear stored credentials</Text>
+          <Text style={{ color: theme.danger, fontSize: 15 }}>Disconnect and show device notes</Text>
         </Pressable>
 
         <Text style={[styles.h1, { color: theme.text, marginTop: 32 }]}>Legal</Text>

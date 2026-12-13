@@ -50,9 +50,16 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const applyCredentials = useCallback(async (c: StoredConnection) => {
+    const next = createTursoClient(c.url, c.token);
+    await next.execute({
+      sql: 'SELECT id, kind FROM notes WHERE tenant_id = ? LIMIT 1',
+      args: [c.tenantId],
+    });
     await saveConnection(c);
-    await refreshClient();
-  }, [refreshClient]);
+    setClient(next);
+    setTenantId(c.tenantId);
+    setLastError(null);
+  }, []);
 
   const clearCredentials = useCallback(async () => {
     await clearConnection();
@@ -63,7 +70,6 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const bootstrapTimeoutMs = 15000;
     const task = InteractionManager.runAfterInteractions(() => {
       void (async () => {
@@ -79,17 +85,10 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
         } finally {
           if (!cancelled) setBootstrapping(false);
         }
-        // Second pass: native SecureStore/AsyncStorage can be ready shortly after first read
-        if (!cancelled) {
-          retryTimer = setTimeout(() => {
-            if (!cancelled) void refreshClient();
-          }, 250);
-        }
       })();
     });
     return () => {
       cancelled = true;
-      if (retryTimer) clearTimeout(retryTimer);
       task.cancel();
     };
   }, [refreshClient]);

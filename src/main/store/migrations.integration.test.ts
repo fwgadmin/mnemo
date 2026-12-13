@@ -1,24 +1,14 @@
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { createClient } from '@libsql/client';
 import Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import { LocalNoteStore } from './NoteStore';
 import { TursoNoteStore } from './TursoNoteStore';
 import { NOTE_STORE_MIGRATIONS } from './migrations';
 
-const cleanupDirectories: string[] = [];
-
-afterEach(() => {
-  for (const dir of cleanupDirectories.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 function temporaryRoot(label: string): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), `mnemo-${label}-`));
-  cleanupDirectories.push(root);
+  const root = fs.mkdtempSync(path.join(inject('databaseTestRoot'), `mnemo-${label}-`));
   return root;
 }
 
@@ -166,6 +156,7 @@ describe('note-store migrations', () => {
     await store.initSchema();
     const second = await client.execute('SELECT version, applied_at FROM schema_migrations ORDER BY version');
     expect(second.rows).toEqual(first.rows);
+    store.close();
     client.close();
   });
 

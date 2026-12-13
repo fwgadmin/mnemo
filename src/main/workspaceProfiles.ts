@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { WorkspaceProfileEntry, WorkspaceProfilesState, WorkspaceStorage } from '../shared/types';
 import { syncWorkspaceFolder, type WorkspaceSyncResult } from './workspaceImport';
-import { mergeAndWriteUiPreferencesAsync } from './uiPreferences';
+import { mergeAndWriteUiPreferencesAsync, readUiPreferencesMerged } from './uiPreferences';
 import { getRemoteLibsqlCredentials, readAppConfigFile, resolveWorkspaceBootstrapRoot } from './userConfig';
 import { LocalNoteStore } from './store/NoteStore';
 import { TursoNoteStore } from './store/TursoNoteStore';
@@ -556,7 +556,8 @@ export async function importFolderIntoWorkspaceProfile(
 ): Promise<WorkspaceSyncResult> {
   const mapPath = path.join(bootstrapRoot, `workspace-import-map.${workspaceId}.json`);
   const resolved = path.resolve(importRootAbs);
-  const stats = await syncWorkspaceFolder(store, resolved, mapPath, workspaceId);
+  const prefs = await readUiPreferencesMerged(store, bootstrapRoot, workspaceId);
+  const stats = await syncWorkspaceFolder(store, resolved, mapPath, workspaceId, prefs.workspaceFolder ?? '');
   await mergeAndWriteUiPreferencesAsync({ workspaceFolder: resolved }, bootstrapRoot, store, workspaceId);
   return stats;
 }

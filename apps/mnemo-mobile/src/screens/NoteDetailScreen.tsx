@@ -1,9 +1,12 @@
+import * as device from '../data/deviceNotes';
 import { Ionicons } from '@expo/vector-icons';
 import Markdown from 'react-native-markdown-display';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -53,7 +56,7 @@ export function NoteDetailScreen() {
   const noteRef = useRef<Note | null>(null);
   const titleRef = useRef(title);
   const bodyRef = useRef(body);
-  noteRef.current = note;
+  const writes = useRef(Promise.resolve(true));
   titleRef.current = title;
   bodyRef.current = body;
 
@@ -69,13 +72,16 @@ export function NoteDetailScreen() {
         setError('Note not found');
         return;
       }
+      noteRef.current = n;
       setNote(n);
       if (hydratedForIdRef.current !== noteId) {
         setTitle(n.title);
         setBody(n.body);
         hydratedForIdRef.current = noteId;
       }
-      if (client && isOnline) {
+      if (!client) {
+        setBacklinks(await device.backlinks(n));
+      } else if (isOnline) {
         try {
           const bl = await getBacklinks(client, noteId);
           setBacklinks(bl);
@@ -93,70 +99,65 @@ export function NoteDetailScreen() {
   }, [client, tenantId, isOnline, noteId]);
 
   useEffect(() => {
-    if (!noteId) return;
+    if (!noteId || hydratedForIdRef.current === noteId) return;
     setLoading(true);
-    hydratedForIdRef.current = null;
     void load();
   }, [load, noteId]);
 
-  const flushPendingSave = useCallback(async () => {
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const base = noteRef.current;
-    if (!base || !noteId) return;
-    const t = titleRef.current;
-    const b = bodyRef.current;
-    if (t === base.title && b === base.body) return;
-    setSaving(true);
-    try {
-      const updated = await persistNoteUpdate(client, tenantId, isOnline, base, { title: t, body: b });
-      setNote(updated);
-    } catch (e) {
-      Alert.alert('Could not save', e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
-  }, [noteId, client, tenantId, isOnline]);
+  const flushPendingSave = useCallback(() => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    // Read the latest draft after previous writes settle, including edits made during a save.
+    writes.current = writes.current.then(async () => {
+      let base = noteRef.current;
+      if (!base) return true;
+      try {
+        while (base.title !== titleRef.current || base.body !== bodyRef.current) {
+          const draft = { title: titleRef.current, body: bodyRef.current };
+          setSaving(true);
+          base = await persistNoteUpdate(client, tenantId, isOnline, base, draft);
+          noteRef.current = base;
+          setNote(base);
+          if (draft.title === titleRef.current && draft.body === bodyRef.current) break;
+        }
+        return true;
+      } catch (e) {
+        Alert.alert('Could not save', e instanceof Error ? e.message : String(e));
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    });
+    return writes.current;
+  }, [client, tenantId, isOnline]);
 
   useEffect(() => {
-    if (!noteId) return;
-    const base = noteRef.current;
-    if (!base) return;
-    if (title === base.title && body === base.body) return;
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      void (async () => {
-        const b0 = noteRef.current;
-        if (!b0) return;
-        const t = titleRef.current;
-        const b = bodyRef.current;
-        if (t === b0.title && b === b0.body) return;
-        setSaving(true);
-        try {
-          const updated = await persistNoteUpdate(client, tenantId, isOnline, b0, { title: t, body: b });
-          setNote(updated);
-        } catch {
-          // offline / queued — still ok
-        } finally {
-          setSaving(false);
-        }
-      })();
-    }, SAVE_DEBOUNCE_MS);
+    saveTimerRef.current = setTimeout(() => void flushPendingSave(), SAVE_DEBOUNCE_MS);
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [title, body, noteId, client, tenantId, isOnline]);
+  }, [title, body, flushPendingSave]);
+
+  const back = useCallback(() => {
+    void flushPendingSave().then(saved => { if (saved) goBack(); });
+    return true;
+  }, [flushPendingSave, goBack]);
+
+  useEffect(() => {
+    const hardware = BackHandler.addEventListener('hardwareBackPress', back);
+    const state = AppState.addEventListener('change', next => {
+      if (next !== 'active') void flushPendingSave();
+    });
+    return () => { hardware.remove(); state.remove(); };
+  }, [back, flushPendingSave]);
 
   const onLinkPress = useCallback(
     (url: string) => {
       if (!url.startsWith('mnemo://wiki/')) return true;
-      const linkTitle = decodeURIComponent(url.slice('mnemo://wiki/'.length));
       void (async () => {
-        if (!client) return;
         try {
-          const id = await resolveTitle(client, linkTitle, tenantId);
+          if (!(await flushPendingSave())) return;
+          const linkTitle = decodeURIComponent(url.slice('mnemo://wiki/'.length));
+          const id = client ? await resolveTitle(client, linkTitle, tenantId) : await device.resolve(linkTitle);
           if (id) {
             push('NoteDetail', { noteId: id });
           } else {
@@ -189,12 +190,12 @@ export function NoteDetailScreen() {
       })();
       return false;
     },
-    [client, tenantId, isOnline, push, navigate],
+    [client, tenantId, isOnline, push, navigate, flushPendingSave],
   );
 
   const toggleBodyMode = useCallback(async () => {
     if (bodyMode === 'edit') {
-      await flushPendingSave();
+      if (!(await flushPendingSave())) return;
       setBodyMode('preview');
     } else {
       setBodyMode('edit');
@@ -202,7 +203,7 @@ export function NoteDetailScreen() {
   }, [bodyMode, flushPendingSave]);
 
   const openNoteInfo = useCallback(async () => {
-    await flushPendingSave();
+    if (!(await flushPendingSave())) return;
     if (note) navigate('NoteEditor', { noteId: note.id });
   }, [flushPendingSave, navigate, note]);
 
@@ -234,7 +235,7 @@ export function NoteDetailScreen() {
       style={{ flex: 1, backgroundColor: theme.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[styles.topBar, { paddingTop: insets.top + 4 }]}>
-        <Pressable onPress={() => void flushPendingSave().then(() => goBack())} hitSlop={12}>
+        <Pressable onPress={back} hitSlop={12}>
           <Text style={{ color: theme.primary, fontSize: 17 }}>‹ Back</Text>
         </Pressable>
         {saving ? (
@@ -266,7 +267,7 @@ export function NoteDetailScreen() {
             <TextInput
               style={[styles.titleInput, { color: theme.text }]}
               value={title}
-              onChangeText={setTitle}
+              onChangeText={text => { titleRef.current = text; setTitle(text); }}
               placeholder="Title"
               placeholderTextColor={theme.textMuted}
             />
@@ -286,7 +287,7 @@ export function NoteDetailScreen() {
               { color: theme.text, fontSize: BODY_FONT_SIZE, lineHeight: BODY_LINE_HEIGHT },
             ]}
             value={body}
-            onChangeText={setBody}
+            onChangeText={text => { bodyRef.current = text; setBody(text); }}
             multiline
             textAlignVertical="top"
             placeholder="Write markdown…"
@@ -307,7 +308,7 @@ export function NoteDetailScreen() {
             {backlinks.map(b => (
               <Pressable
                 key={b.id}
-                onPress={() => push('NoteDetail', { noteId: b.id })}
+                onPress={async () => { if (await flushPendingSave()) push('NoteDetail', { noteId: b.id }); }}
                 style={styles.backRow}>
                 <Text style={{ color: theme.primary, fontSize: 16 }}>{b.title || 'Untitled'}</Text>
               </Pressable>

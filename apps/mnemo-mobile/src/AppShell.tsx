@@ -1,7 +1,7 @@
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { CategoryColorsProvider } from './context/CategoryColorsContext';
 import { ConnectionProvider, useConnection } from './context/ConnectionContext';
@@ -12,7 +12,6 @@ import { useAppTheme } from './theme/theme';
 function AppInner() {
   const { resolvedScheme } = useThemePreference();
   const theme = useAppTheme();
-  const { height } = useWindowDimensions();
   const { bootstrapping } = useConnection();
 
   useEffect(() => {
@@ -21,16 +20,16 @@ function AppInner() {
 
   if (bootstrapping) {
     return (
-      <View style={[styles.boot, { minHeight: height, backgroundColor: theme.surfaceActive }]}>
+      <View style={[styles.boot, { backgroundColor: theme.surfaceActive }]}>
         <ActivityIndicator size="large" color={theme.primary} />
-        <Text style={[styles.bootHint, { color: theme.primary }]}>Connecting…</Text>
+        <Text style={[styles.bootHint, { color: theme.primary }]}>Opening notes…</Text>
       </View>
     );
   }
 
   return (
     <CategoryColorsProvider>
-      <View style={[styles.appRoot, { minHeight: height, backgroundColor: theme.background }]}>
+      <View style={[styles.appRoot, { backgroundColor: theme.background }]}>
         <RootNavigator />
         <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />
       </View>

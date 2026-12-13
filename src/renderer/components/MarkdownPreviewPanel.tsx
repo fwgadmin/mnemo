@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { extractMarkdownHeadings } from '../../shared/markdownOutline';
 import MarkdownNoteBody from './MarkdownNoteBody';
 
@@ -8,7 +9,7 @@ interface MarkdownPreviewPanelProps {
 }
 
 export default function MarkdownPreviewPanel({ body, onScrollToLine, onClose }: MarkdownPreviewPanelProps) {
-  const headings = extractMarkdownHeadings(body);
+  const headings = useMemo(() => extractMarkdownHeadings(body), [body]);
 
   return (
     <div className="w-96 min-w-[300px] max-w-[min(100vw,420px)] border-l border-mnemo-border flex flex-col overflow-hidden bg-mnemo-panel shrink-0">
@@ -16,6 +17,7 @@ export default function MarkdownPreviewPanel({ body, onScrollToLine, onClose }: 
         <span className="text-[11px] font-medium tracking-wide text-mnemo-muted">PREVIEW &amp; OUTLINE</span>
         <button
           type="button"
+          aria-label="Close preview and outline"
           onClick={onClose}
           className="text-mnemo-dim hover:text-mnemo-muted text-xs cursor-pointer"
         >

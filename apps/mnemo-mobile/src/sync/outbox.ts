@@ -1,6 +1,6 @@
 import type { Client } from '@libsql/client/web';
 import { kvGetItem, kvSetItem } from '../storage/asyncStorageSafe';
-import { createNote, deleteNote, updateNote } from '../data/turso';
+import { createNote, deleteNote, getNote, updateNote } from '../data/turso';
 import { refreshOutgoingLinksForNote } from '../data/noteLinks';
 import type { CreateNoteInput, UpdateNoteInput } from '../types';
 
@@ -26,75 +26,81 @@ async function saveRaw(items: OutboxItem[]): Promise<void> {
   await kvSetItem(OUTBOX_KEY, JSON.stringify(items));
 }
 
-export async function enqueueUpdate(tenantId: string, input: UpdateNoteInput): Promise<void> {
-  const q = await loadRaw();
-  const filtered = q.filter(i => !(i.kind === 'update' && i.input.id === input.id));
-  filtered.push({
-    v: 1,
-    kind: 'update',
-    tenantId,
-    input,
-    at: new Date().toISOString(),
-  });
-  await saveRaw(filtered);
+// AsyncStorage has no atomic read/modify/write. Serialize local writes without
+// blocking offline editing on a potentially slow network operation.
+let storageTail = Promise.resolve();
+function mutate(change: (items: OutboxItem[]) => OutboxItem[]): Promise<void> {
+  const write = storageTail.then(async () => saveRaw(change(await loadRaw())));
+  storageTail = write.catch(() => {});
+  return write;
 }
 
-export async function enqueueCreate(tenantId: string, input: CreateNoteInput & { id: string }): Promise<void> {
-  const q = await loadRaw();
-  const filtered = q.filter(i => !(i.kind === 'create' && i.input.id === input.id));
-  filtered.push({
-    v: 1,
-    kind: 'create',
-    tenantId,
-    input,
-    at: new Date().toISOString(),
-  });
-  await saveRaw(filtered);
+function noteId(item: OutboxItem): string {
+  return item.kind === 'delete' ? item.id : item.input.id;
 }
 
-export async function enqueueDelete(tenantId: string, id: string): Promise<void> {
-  const q = await loadRaw();
-  const filtered = q.filter(
-    i => !(i.kind === 'delete' && i.id === id) && !(i.kind === 'create' && i.input.id === id),
-  );
-  filtered.push({
-    v: 1,
-    kind: 'delete',
-    tenantId,
-    id,
-    at: new Date().toISOString(),
-  });
-  await saveRaw(filtered);
+function enqueue(item: OutboxItem): Promise<void> {
+  return mutate(items => [
+    ...items.filter(old => old.tenantId !== item.tenantId || noteId(old) !== noteId(item) ||
+      (item.kind !== 'delete' && item.kind !== old.kind)),
+    item,
+  ]);
 }
 
-export async function flushOutbox(client: Client, tenantId: string): Promise<{ ok: number; failed: number }> {
-  const q = await loadRaw();
-  let ok = 0;
+export function enqueueUpdate(tenantId: string, input: UpdateNoteInput): Promise<void> {
+  return enqueue({ v: 1, kind: 'update', tenantId, input, at: new Date().toISOString() });
+}
+
+export function enqueueCreate(tenantId: string, input: CreateNoteInput & { id: string }): Promise<void> {
+  return enqueue({ v: 1, kind: 'create', tenantId, input: { ...input, tenantId }, at: new Date().toISOString() });
+}
+
+export function enqueueDelete(tenantId: string, id: string): Promise<void> {
+  return enqueue({ v: 1, kind: 'delete', tenantId, id, at: new Date().toISOString() });
+}
+
+async function drain(client: Client, tenantId: string): Promise<{ ok: number; failed: number }> {
+  await storageTail;
+  const items = await loadRaw();
+  const sent = new Set<string>();
+  const blocked = new Set<string>();
   let failed = 0;
-  const remaining: OutboxItem[] = [];
-
-  for (const item of q) {
-    if (item.tenantId !== tenantId) {
-      remaining.push(item);
+  for (const item of items) {
+    if (item.tenantId !== tenantId) continue;
+    const id = noteId(item);
+    if (blocked.has(id)) {
+      failed++;
       continue;
     }
     try {
       if (item.kind === 'update') {
-        await updateNote(client, item.input);
-        await refreshOutgoingLinksForNote(client, item.input.id, tenantId);
+        const updated = await updateNote(client, item.input, tenantId);
+        if (!updated) throw new Error('Note unavailable');
+        await refreshOutgoingLinksForNote(client, id, tenantId);
       } else if (item.kind === 'create') {
-        await createNote(client, item.input);
-        await refreshOutgoingLinksForNote(client, item.input.id, tenantId);
-      } else if (item.kind === 'delete') {
-        await deleteNote(client, item.id, item.tenantId, item.at);
+        // The insert may already have succeeded before an interrupted link refresh.
+        const existing = await getNote(client, id);
+        if (existing && existing.tenantId !== tenantId) throw new Error('Note unavailable');
+        if (!existing) await createNote(client, { ...item.input, tenantId });
+        await refreshOutgoingLinksForNote(client, id, tenantId);
+      } else {
+        await deleteNote(client, id, tenantId, item.at);
       }
-      ok += 1;
+      sent.add(JSON.stringify(item));
     } catch {
-      failed += 1;
-      remaining.push(item);
+      failed++;
+      blocked.add(id);
     }
   }
 
-  await saveRaw(remaining);
-  return { ok, failed };
+  // A newer edit can replace an item while the original is in flight.
+  if (sent.size) await mutate(current => current.filter(item => !sent.has(JSON.stringify(item))));
+  return { ok: sent.size, failed };
+}
+
+let flushTail = Promise.resolve();
+export function flushOutbox(client: Client, tenantId: string): Promise<{ ok: number; failed: number }> {
+  const pending = flushTail.then(() => drain(client, tenantId));
+  flushTail = pending.then(() => {}, () => {});
+  return pending;
 }

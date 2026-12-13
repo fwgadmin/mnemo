@@ -1,6 +1,6 @@
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { NoteDetailScreen } from '../screens/NoteDetailScreen';
 import { NoteEditorScreen } from '../screens/NoteEditorScreen';
 import { LegalScreen } from '../screens/LegalScreen';
@@ -15,7 +15,16 @@ import { MobileNavProvider, useMobileNav } from './MobileNavContext';
  */
 function RootNavigatorBody() {
   const theme = useAppTheme();
-  const { top } = useMobileNav();
+  const { top, goBack } = useMobileNav();
+
+  useEffect(() => {
+    if (top.name === 'Main' || top.name === 'NoteDetail') return;
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      goBack();
+      return true;
+    });
+    return () => handler.remove();
+  }, [top.name, goBack]);
 
   useEffect(() => {
     void SplashScreen.hideAsync().catch(() => {});
@@ -24,7 +33,7 @@ function RootNavigatorBody() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
       {top.name === 'Main' ? <MainTabsScreen /> : null}
-      {top.name === 'NoteDetail' ? <NoteDetailScreen /> : null}
+      {top.name === 'NoteDetail' ? <NoteDetailScreen key={top.params.noteId} /> : null}
       {top.name === 'NoteEditor' ? <NoteEditorScreen /> : null}
       {top.name === 'Search' ? <SearchScreen /> : null}
       {top.name === 'Legal' ? (

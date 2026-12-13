@@ -37,7 +37,7 @@ mnemo 1
 
 Use **`-g`** so **`mnemo`** (and **`mnemo-note`**) are on your **`PATH`**. A **local** install (`npm install mnemo-note` without `-g`) only adds **`node_modules/.bin/`** — run **`npx mnemo`**, **`npx mnemo-note`**, or **`./node_modules/.bin/mnemo`** from that directory.
 
-`ref` in the last command (`1`) is the **#** column from `note list` (not an arbitrary ID). See `**mnemo --help`** for every subcommand.
+`ref` in the last command (`1`) is the **#** column from `note list`. Run `mnemo --help` to see every subcommand.
 
 ## Prerequisites
 
@@ -58,7 +58,7 @@ npm start
 
 `npm install` runs a native rebuild so `better-sqlite3` matches **Electron** (the `mnemo` CLI uses Electron’s Node). If you skipped it, run `npm run rebuild:native`. To opt out of the postinstall step (e.g. CI), set `MNEMO_SKIP_NATIVE_REBUILD=1`.
 
-Installers: [GitHub Releases](https://github.com/fwgadmin/mnemo/releases) — **Windows** and **Linux** zips for tagged `**v***` builds. **macOS desktop installers are not published**; on macOS use **`npm install -g mnemo-note`** (CLI) or run **`npm start`** from a source checkout.
+[GitHub Releases](https://github.com/fwgadmin/mnemo/releases) provides **Windows** and **Linux** zips for builds tagged `v*`. On macOS, use `npm install -g mnemo-note` for the CLI or run `npm start` from a source checkout.
 
 On **Ubuntu 23.10+** (and other distros that restrict unprivileged user namespaces) the `.deb` sets up an AppArmor profile so the app's sandbox can start. If you run the Linux **zip** build instead, do this once: `sudo ./resources/apparmor-profile.sh install "$PWD/Mnemo"` from the unzipped folder.
 
@@ -72,7 +72,7 @@ To Be Shipped: Native iOS / Android lives under **`apps/mnemo-mobile`**. From th
 | Resource                                         | Contents                                                                                                                                              |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Help → Documentation** (in the app)            | Full GUI help: notes, wikilinks, categories, MCP tables, shortcuts                                                                                    |
-| `**mnemo --help`**                               | Same facts as in-app documentation (paths, MCP resources/tools/prompts, note commands) — source: `[src/shared/userGuide.ts](src/shared/userGuide.ts)` |
+| `mnemo --help`                                   | Paths, MCP resources, tools, prompts, and note commands from the [shared guide](src/shared/userGuide.ts) |
 | **[examples/](examples/README.md)**              | CLI local / libSQL, MCP stdio & HTTP, GUI + shared config                                                                                             |
 | **[docs/CODE_SIGNING.md](docs/CODE_SIGNING.md)** | Windows signing: Azure Artifact Signing in CI (preferred), PFX fallback, or local Trusted Signing (`make:win:trusted`)                              |
 

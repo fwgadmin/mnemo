@@ -24,6 +24,17 @@ function lines(doc: string, from: number, to: number, format: LineFormat): strin
 }
 
 describe('inline formatting toggles', () => {
+  it('chooses a safe code delimiter and removes it on the next toggle', () => {
+    expect(inline('[a`b]', 'code')).toBe('``[a`b]``');
+    expect(inline('``[a`b]``', 'code')).toBe('[a`b]');
+    expect(inline('[`tick]', 'code')).toBe('`` [`tick] ``');
+    expect(inline('[`` `tick ``]', 'code')).toBe('[`tick]');
+    expect(inline('``[a]`b``', 'code')).toBe('``[a]`b``');
+    expect(inline('``[word]``', 'code')).toBe('[word]');
+    expect(inline('`` [word] ``', 'code')).toBe('[word]');
+    expect(inline('[`a``b`]', 'code')).toBe('[a``b]');
+  });
+
   it('wraps, then unwraps from outside or inside the markers', () => {
     expect(inline('a [word] b', 'bold')).toBe('a **[word]** b');
     expect(inline('a **[word]** b', 'bold')).toBe('a [word] b');
@@ -53,6 +64,25 @@ describe('inline formatting toggles', () => {
 });
 
 describe('line formatting toggles', () => {
+  it('excludes the next line when the selection ends at its first column', () => {
+    expect(lines('one\ntwo', 0, 4, 'bullet')).toBe('- one\ntwo');
+    expect(lines('one\ntwo', 4, 0, 'bullet')).toBe('- one\ntwo');
+    expect(lines('one\ntwo', 4, 4, 'bullet')).toBe('one\n- two');
+  });
+
+  it('ignores blank lines on toggle and preserves checked tasks in a mixed selection', () => {
+    const list = '- one\n\n- two';
+    expect(lines(list, 0, list.length, 'bullet')).toBe('one\n\ntwo');
+    const tasks = '- [X] done\n- next';
+    expect(lines(tasks, 0, tasks.length, 'task')).toBe('- [X] done\n- [ ] next');
+  });
+
+  it('puts the cursor after a newly inserted marker', () => {
+    const state = sel('', 0);
+    const next = state.update(setLineFormatSpec(state, 'task')).state;
+    expect(next.selection.main.head).toBe(6);
+  });
+
   it('sets and replaces headings, toggling off when already applied', () => {
     expect(lines('Title', 0, 0, 'h2')).toBe('## Title');
     expect(lines('# Title', 0, 0, 'h2')).toBe('## Title');
@@ -82,4 +112,12 @@ describe('link command', () => {
     expect(state.doc.toString()).toBe('[](https://x.test)');
     expect(state.selection.main.head).toBe(1);
   });
+});
+
+it('keeps the cursor with its text when formatting a document', async () => {
+  const { formatMarkdown } = await import('./formatMarkdown');
+  const source = '#    Title\n\n\n\nFollow [[Book|chapter]]';
+  const result = await formatMarkdown(source, source.indexOf('Follow') + 2);
+  expect(result.formatted).toContain('# Title\n\nFollow [[Book|chapter]]');
+  expect(result.cursorOffset).toBe(result.formatted.indexOf('Follow') + 2);
 });

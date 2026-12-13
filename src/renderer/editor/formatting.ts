@@ -46,6 +46,50 @@ export function toggleInlineSpec(state: EditorState, format: InlineFormat): Tran
       };
     }
 
+    // Use a longer delimiter than any backtick run in the selected code.
+    // Padding separates literal edge backticks from the delimiters (CommonMark).
+    const text = state.sliceDoc(from, to);
+    if (format === 'code') {
+      let width = 1;
+      for (const run of text.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1);
+      const fence = marker.repeat(width);
+      const padding = text.startsWith(marker) || text.endsWith(marker) ? ' ' : '';
+      const left = fence + padding;
+      const right = padding + fence;
+      const before = state.sliceDoc(state.doc.lineAt(from).from, from);
+      const after = state.sliceDoc(to, state.doc.lineAt(to).to);
+      const pad = Number(before.endsWith(' ') && after.startsWith(' '));
+      const start = runLength(before.slice(0, before.length - pad), marker, true);
+      const end = runLength(after.slice(pad), marker, false);
+      const containsRun = (value: string, size: number) =>
+        Array.from(value.matchAll(/`+/g)).some(run => run[0].length === size);
+      if (start && start === end && !containsRun(text, start) &&
+          (pad || (!text.startsWith(marker) && !text.endsWith(marker)))) {
+        const strip = start + pad;
+        return {
+          changes: [{ from: from - strip, to: from }, { from: to, to: to + strip }],
+          range: EditorSelection.range(from - strip, to - strip),
+        };
+      }
+      const opening = runLength(text, marker, false);
+      if (opening && !before.endsWith(marker) && !after.startsWith(marker) &&
+          opening === runLength(text, marker, true) && text.length > 2 * opening &&
+          !containsRun(text.slice(opening, -opening), opening)) {
+        const inner = text.slice(opening, -opening);
+        const strip = opening + Number(inner.startsWith(' ') && inner.endsWith(' ') && !!inner.trim());
+        return {
+          changes: [{ from, to: from + strip }, { from: to - strip, to }],
+          range: EditorSelection.range(from, to - 2 * strip),
+        };
+      }
+      // A partial span cannot be toggled without joining or splitting literal backticks.
+      if (before.endsWith(marker) || after.startsWith(marker)) return { range };
+      return {
+        changes: [{ from, insert: left }, { from: to, insert: right }],
+        range: EditorSelection.range(from + left.length, to + left.length),
+      };
+    }
+
     const before = state.sliceDoc(Math.max(0, from - 3), from);
     const after = state.sliceDoc(to, to + 3);
     const runBefore = runLength(before, ch, true);
@@ -60,7 +104,6 @@ export function toggleInlineSpec(state: EditorState, format: InlineFormat): Tran
       };
     }
 
-    const text = state.sliceDoc(from, to);
     const innerBefore = runLength(text, ch, false);
     const innerAfter = runLength(text, ch, true);
     if (text.length > 2 * m && innerBefore === innerAfter && runMatches(innerBefore, m, ch)) {
@@ -102,10 +145,12 @@ export function setLineFormatSpec(state: EditorState, format: LineFormat): Trans
   const lines = new Set<number>();
   for (const r of state.selection.ranges) {
     const first = state.doc.lineAt(r.from).number;
-    const last = state.doc.lineAt(r.to).number;
+    // The selection end is exclusive. Shift+Down and triple-click often include the newline.
+    const last = state.doc.lineAt(r.empty ? r.to : r.to - 1).number;
     for (let n = first; n <= last; n++) lines.add(n);
   }
-  const ordered = [...lines].sort((a, b) => a - b);
+  const ordered = [...lines].sort((a, b) => a - b)
+    .filter(n => lines.size === 1 || state.doc.line(n).text.trim() !== '');
   // Toggle off only when every selected line already has this format.
   const kindOf = (n: number) => prefixKind(PREFIX.exec(state.doc.line(n).text)![2] ?? '') ?? 'paragraph';
   const allHave = format !== 'paragraph' && ordered.every(n => kindOf(n) === format);
@@ -116,7 +161,8 @@ export function setLineFormatSpec(state: EditorState, format: LineFormat): Trans
     const m = PREFIX.exec(line.text)!;
     const indent = m[1] ?? '';
     const existing = m[2] ?? '';
-    if (line.text.trim() === '' && ordered.length > 1) continue;
+    // Converting a mixed list must not reset the completion state of its existing tasks.
+    if (!allHave && format === 'task' && prefixKind(existing) === 'task') continue;
     let insert = '';
     if (!allHave) {
       counter++;
@@ -132,9 +178,11 @@ export function setLineFormatSpec(state: EditorState, format: LineFormat): Trans
       }[format];
     }
     const from = line.from + indent.length;
-    changes.push({ from, to: from + existing.length, insert });
+    if (insert !== existing) changes.push({ from, to: from + existing.length, insert });
   }
-  return { changes, userEvent: 'input.format', scrollIntoView: true };
+  const changeSet = state.changes(changes);
+  const selection = state.selection.map(changeSet, 1);
+  return { changes: changeSet, selection, userEvent: 'input.format', scrollIntoView: true };
 }
 
 export function inlineCommand(format: InlineFormat): StateCommand {

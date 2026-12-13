@@ -5,6 +5,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     include: ['src/**/*.integration.test.ts'],
+    globalSetup: ['./src/test/integrationRoot.ts'],
     setupFiles: ['./src/test/setup.ts'],
     maxWorkers: 1,
     fileParallelism: false,

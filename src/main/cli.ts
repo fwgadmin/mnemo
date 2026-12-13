@@ -56,7 +56,7 @@ import {
 } from './cliCategory';
 import { ensureDefaultCliConfig, loadCliConfig } from './cliConfig';
 import { printCompletionScript } from './cliCompletion';
-import { refreshOutgoingLinksForNote } from './noteOutgoingLinks';
+import { readWorkspaceNote, createNoteWithLinks, refreshOutgoingLinksForNote } from './noteOutgoingLinks';
 import { formatGraphOutput, parseGraphArgs } from './graphCli';
 import { recomputeAutolinks } from './autolinkRecompute';
 import { CLI_HELP_TOPICS, formatCliHelpOverview, formatCliHelpTopic } from '../shared/userGuide';
@@ -233,7 +233,7 @@ async function resolveNoteForShow(store: INoteStore, arg: string, tenantId: stri
     const byRef = await store.readByRef(n, tenantId);
     if (byRef) return byRef;
   }
-  return store.read(arg);
+  return readWorkspaceNote(store, arg, tenantId);
 }
 
 function stripWorkspaceFlag(argv: string[]): { workspaceId: string | null; argv: string[] } {
@@ -610,7 +610,7 @@ async function cmdComposeWithStore(
     if (category !== undefined) {
       tags = tagsForCategoryPath(parseCliCategoryPath(category), []);
     }
-    const note = await store.create({ title: title.trim(), body, tags, tenantId });
+    const note = await createNoteWithLinks(store, { title: title.trim(), body, tags, tenantId });
     if (outJson) {
       printJson({ ref: note.ref, id: note.id, title: note.title });
     } else {
@@ -1643,7 +1643,7 @@ async function cmdNote(argv: string[]): Promise<void> {
         if (category !== undefined) {
           tags = tagsForCategoryPath(parseCliCategoryPath(category), []);
         }
-        const note = await store.create({ title, body, tags, tenantId });
+        const note = await createNoteWithLinks(store, { title, body, tags, tenantId });
         if (outJson) {
           printJson({ ref: note.ref, id: note.id, title: note.title });
         } else {
@@ -1687,7 +1687,7 @@ async function cmdNote(argv: string[]): Promise<void> {
         } else {
           tags = [];
         }
-        const note = await store.create({ title, body, tags, tenantId });
+        const note = await createNoteWithLinks(store, { title, body, tags, tenantId });
         if (outJson) {
           printJson({ ref: note.ref, id: note.id, title: note.title });
         } else {

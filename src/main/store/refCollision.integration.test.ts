@@ -1,14 +1,13 @@
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import { LocalNoteStore } from './NoteStore';
 import { TursoNoteStore } from './TursoNoteStore';
 import { pullTursoIntoLocalStore, pushLocalToTursoStore } from '../storePullRemote';
 
-const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
-function root(): string { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-refcol-')); dirs.push(d); return d; }
+function root(): string {
+  return fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'mnemo-refcol-'));
+}
 
 describe('sync with colliding refs', () => {
   it('keeps both notes when two devices created different notes with the same ref', async () => {
@@ -34,5 +33,6 @@ describe('sync with colliding refs', () => {
       expect(list.map(n => n.title).sort()).toEqual(['From A', 'From B']);
       expect(new Set(list.map(n => n.ref)).size).toBe(2);
     } finally { a2.close(); }
+    remote.close();
   });
 });

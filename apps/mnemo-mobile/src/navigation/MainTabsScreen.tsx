@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Dimensions, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { useAppTheme } from '../theme/theme';
@@ -14,7 +14,6 @@ import { MainTabProvider } from './MainTabContext';
 export function MainTabsScreen() {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
-  const { height: windowH } = useWindowDimensions();
   const [tab, setTab] = useState<'notes' | 'categories' | 'settings'>('notes');
   const [notesRefreshToken, setNotesRefreshToken] = useState(0);
   const [categoriesRefreshToken, setCategoriesRefreshToken] = useState(0);
@@ -50,7 +49,6 @@ export function MainTabsScreen() {
   const barBg = theme.categoryBar;
   const border = theme.border;
   const pageBg = theme.background;
-  const minH = Math.max(windowH, Dimensions.get('screen').height);
 
   return (
     <MainTabProvider
@@ -60,7 +58,7 @@ export function MainTabsScreen() {
         pendingNotesCategoryFilter,
         clearPendingNotesCategoryFilter,
       }}>
-      <View style={[styles.root, { backgroundColor: pageBg, minHeight: minH }]}>
+      <View style={[styles.root, { backgroundColor: pageBg }]}>
         <View style={[styles.body, { backgroundColor: pageBg }]}>
           {tab === 'notes' ? (
             <NotesListScreen refreshToken={notesRefreshToken} />
@@ -97,6 +95,7 @@ const styles = StyleSheet.create({
   tabItem: {
     flex: 1,
     alignItems: 'center',
+    minHeight: 44,
     paddingVertical: 10,
   },
   tabLabel: {

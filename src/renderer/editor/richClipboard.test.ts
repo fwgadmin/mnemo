@@ -6,11 +6,19 @@ import {
   htmlToMarkdown,
   markdownToClipboardHtml,
   shouldConvertHtmlPaste,
+  writeRichMarkdownToClipboard,
 } from './richClipboard';
 
 const HASH = 'b'.repeat(64);
 
 describe('HTML paste → Markdown', () => {
+  it('preserves zero-based numbering and blank lines inside code blocks', () => {
+    expect(htmlToMarkdown('<ol start="0"><li>zero</li><li>one</li></ol>')).toBe('0. zero\n1. one');
+    const code = '<pre><code>a\n\n\nb</code></pre>';
+    expect(shouldConvertHtmlPaste(['text/html'], code)).toBe(true);
+    expect(htmlToMarkdown(code)).toContain('a\n\n\nb');
+  });
+
   it('converts headings, emphasis, links, lists, and tables', () => {
     const md = htmlToMarkdown(
       '<h2>Plan</h2><p>Some <strong>bold</strong> and <em>italic</em> with a <a href="https://example.com">link</a>.</p>' +
@@ -93,9 +101,11 @@ describe('review fixes', () => {
       value: { write: undefined, writeText: () => Promise.reject(new Error('denied')) },
     });
     try {
+      expect(await writeRichMarkdownToClipboard('important')).toBe(false);
       expect(await copyImageToClipboard('data:image/png;base64,AA==', '![x](y)')).toBe(false);
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.resolve() } });
       expect(await copyImageToClipboard('data:image/png;base64,AA==', '![x](y)')).toBe(true);
+      expect(await writeRichMarkdownToClipboard('important')).toBe(true);
       expect(await copyImageToClipboard('data:image/png;base64,AA==')).toBe(false);
     } finally {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: original });

@@ -78,13 +78,6 @@ export function CategoriesScreen({ refreshToken = 0 }: { refreshToken?: number }
   }, []);
 
   const load = useCallback(async () => {
-    if (!client) {
-      setNotes([]);
-      setFromCache(false);
-      setLoading(false);
-      setError(null);
-      return;
-    }
     setError(null);
     try {
       if (isOnline && client) {
@@ -305,14 +298,14 @@ export function CategoriesScreen({ refreshToken = 0 }: { refreshToken?: number }
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <OfflineBanner />
+      {configured && <OfflineBanner />}
       <View style={{ paddingTop: insets.top, paddingHorizontal: 16, paddingBottom: 8 }}>
         <View style={styles.headerRow}>
           <View style={styles.headerTitles}>
             <Text style={[styles.title, { color: theme.text }]}>Categories</Text>
             {!configured ? (
               <Text style={[styles.hint, { color: theme.textMuted }]}>
-                Add your Turso URL and token under the Settings tab.
+                On this device
               </Text>
             ) : null}
             {error ? <Text style={[styles.err, { color: theme.danger }]}>{error}</Text> : null}
@@ -322,18 +315,16 @@ export function CategoriesScreen({ refreshToken = 0 }: { refreshToken?: number }
               </Text>
             ) : null}
           </View>
-          {configured ? (
-            <Pressable
-              onPress={() => navigate('Search')}
-              hitSlop={12}
-              accessibilityLabel="Search notes"
-              style={styles.headerIconBtn}>
-              <Ionicons name="search" size={26} color={theme.primary} />
-            </Pressable>
-          ) : null}
+          <Pressable
+            onPress={() => navigate('Search')}
+            hitSlop={12}
+            accessibilityLabel="Search notes"
+            style={styles.headerIconBtn}>
+            <Ionicons name="search" size={26} color={theme.primary} />
+          </Pressable>
         </View>
 
-        {configured && viewModeLoaded ? (
+        {viewModeLoaded ? (
           <View style={styles.viewToggleRow}>
             <Text style={[styles.viewToggleLabel, { color: theme.textMuted }]}>Layout</Text>
             <View style={[styles.segment, { borderColor: theme.border, backgroundColor: theme.surface }]}>
@@ -362,19 +353,17 @@ export function CategoriesScreen({ refreshToken = 0 }: { refreshToken?: number }
         ) : null}
       </View>
 
-      {configured ? (
-        <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
-          <TextInput
-            style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search categories…"
-            placeholderTextColor={theme.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </View>
-      ) : null}
+      <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
+        <TextInput
+          style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search categories…"
+          placeholderTextColor={theme.textMuted}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </View>
 
       {loading && !refreshing ? (
         <View style={styles.center}>
@@ -395,11 +384,9 @@ export function CategoriesScreen({ refreshToken = 0 }: { refreshToken?: number }
           }}
           ListEmptyComponent={
             <Text style={[styles.empty, { color: theme.textMuted }]}>
-              {configured
-                ? query.trim()
+              {query.trim()
                   ? 'No categories match your search.'
-                  : 'No categories yet — assign a category in Note info.'
-                : 'Connect to Turso in Settings.'}
+                  : 'No categories yet — assign a category in Note info.'}
             </Text>
           }
           renderItem={renderItem}

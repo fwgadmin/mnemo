@@ -246,11 +246,14 @@ export default function MarkdownNoteBody({ body, className = '', onBodyChange }:
 
   return (
     <div
-      className={`flex-1 min-h-0 overflow-y-auto px-3 py-3 text-[13px] leading-relaxed text-mnemo-text space-y-3
+      className={`flex-1 min-h-0 min-w-0 overflow-auto [overflow-wrap:anywhere] px-3 py-3 text-[13px] leading-relaxed text-mnemo-text space-y-3
         [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:pt-1
         [&_h2]:text-lg [&_h2]:font-semibold
         [&_h3]:text-base [&_h3]:font-semibold
         [&_h4]:text-sm [&_h4]:font-semibold
+        [&_h5]:font-semibold [&_h6]:font-semibold [&_h6]:text-mnemo-muted
+        [&_.task-list-item]:list-none [&_.task-list-item_input]:align-middle [&_.task-list-item_input]:accent-mnemo-accent
+        [&_li>p]:my-1 [&_blockquote>p+p]:mt-2
         [&_a]:text-mnemo-accent [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5
         [&_blockquote]:border-l-2 [&_blockquote]:border-mnemo-border [&_blockquote]:pl-3 [&_blockquote]:text-mnemo-muted
         [&_table]:w-full [&_table]:text-[11px] [&_th]:border [&_td]:border [&_th]:border-mnemo-border [&_td]:border-mnemo-border [&_th]:px-2 [&_td]:px-2 [&_th]:py-1 [&_td]:py-1
@@ -310,6 +313,11 @@ export default function MarkdownNoteBody({ body, className = '', onBodyChange }:
             if (m) return <EmbedBlock inner={m[1]!} />;
             return <p>{children}</p>;
           },
+          table: ({ children }) => (
+            <div className="overflow-x-auto">
+              <table className="[overflow-wrap:normal]">{children}</table>
+            </div>
+          ),
           pre: ({ children }) => {
             const child = Children.only(children) as ReactNode;
             if (
@@ -324,12 +332,12 @@ export default function MarkdownNoteBody({ body, className = '', onBodyChange }:
               return <MermaidBlock code={code} />;
             }
             return (
-              <pre className="overflow-x-auto rounded-md border border-mnemo-border bg-mnemo-app p-2 my-2 text-[11px] font-mono leading-relaxed">
+              <pre className="overflow-x-auto rounded-md border border-mnemo-border bg-mnemo-app p-2 my-2 text-[11px] font-mono leading-relaxed [&>code]:border-0 [&>code]:p-0">
                 {children}
               </pre>
             );
           },
-          code: ({ className: cn, children, ...props }) => {
+          code: ({ className: cn, children, node, ...props }) => {
             if (cn) {
               return (
                 <code className={`${cn} text-[11px]`} {...props}>

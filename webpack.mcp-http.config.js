@@ -30,6 +30,7 @@ module.exports = {
     extensions: ['.js', '.ts', '.json'],
   },
   externals: {
+    'better-sqlite3': 'commonjs better-sqlite3',
     'express': 'commonjs express',
     '@libsql/client': 'commonjs @libsql/client',
     '@modelcontextprotocol/sdk/server/mcp.js': 'commonjs @modelcontextprotocol/sdk/server/mcp.js',

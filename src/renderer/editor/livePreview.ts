@@ -417,6 +417,8 @@ export function buildLivePreviewDecorations(
         }
 
         if (name === 'Image') {
+          // View plugins cannot replace line breaks. Keep multiline source editable.
+          if (node.to > doc.lineAt(node.from).to) return false;
           if (touches(state, node.from, node.to)) return false;
           const text = doc.sliceString(node.from, node.to);
           const m = /^!\[([^\]]*)\]\((\S+)(?:\s+"([^"]*)")?\)$/.exec(text);
@@ -441,11 +443,11 @@ export function buildLivePreviewDecorations(
           if (!url || !open || !close || doc.sliceString(open.from, open.to) !== '[') return;
           const href = doc.sliceString(url.from, url.to);
           if (open.to < close.from) out.push(linkLabelMark(href).range(open.to, close.from));
-          if (!touches(state, node.from, node.to)) {
+          if (node.to <= doc.lineAt(close.from).to && !touches(state, node.from, node.to)) {
             out.push(hide.range(open.from, open.to));
             out.push(hide.range(close.from, node.to));
           }
-          return false;
+          return;
         }
 
         if (name === 'Blockquote') {

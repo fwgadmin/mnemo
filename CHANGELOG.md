@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.2 — 2026-12-13
+
+- Fixed list selections, checked tasks, nested highlights, inline code, keyboard shortcuts, cursor placement and Markdown preview layout.
+- Protected newer typing during formatting and retained selected text when a clipboard cut fails.
+- Preserved whitespace during imports, restricted frontmatter parsing to data and kept identical relative paths in different folders separate.
+- Scoped note and link operations to the current workspace. New notes now update the link graph immediately.
+- Improved sync when device clocks disagree and preserved mobile drafts during concurrent uploads.
+- Added a separate SQLite notebook for iPhone and Android, with offline editing, search and backlinks.
+- Updated dependencies and Windows test cleanup. Mobile binaries are distributed separately.
+
 ## 2.2.1 — 2026-11-13
 
 - **Release:** `mnemo-note@2.2.1` on npm; tag **`v2.2.1`** on GitHub. Windows installers are still unsigned (see 2.2.0).

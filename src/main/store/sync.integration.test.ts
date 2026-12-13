@@ -1,24 +1,43 @@
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import type { SyncNoteRow } from '../../shared/types';
 import { LocalNoteStore } from './NoteStore';
 import { TursoNoteStore } from './TursoNoteStore';
 import { pullTursoIntoLocalStore, pushLocalToTursoStore } from '../storePullRemote';
 
-const cleanupDirectories: string[] = [];
-
-afterEach(() => {
-  for (const dir of cleanupDirectories.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 describe('two-store synchronization', () => {
+  it('keeps edits and deletions newer than a replica with a fast clock', async () => {
+    const root = fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'clock-'));
+    const local = new LocalNoteStore(path.join(root, 'local.db'), path.join(root, 'vault'));
+    const remote = new TursoNoteStore(`file:${path.join(root, 'remote.db')}`, '');
+    try {
+      await remote.initSchema();
+      const future = '2099-01-01T00:00:00.000Z';
+      const notes = ['one', 'many'].map((id, i) => ({
+        id, ref: i + 1, title: id, tenant_id: 'default', created_at: future, updated_at: future,
+        tags: '[]', hide_header: 0, body: 'before',
+      }));
+      await remote.importNotes(notes, []);
+      await pullTursoIntoLocalStore(remote, path.join(root, 'local.db'), path.join(root, 'vault'));
+      for (const store of [local, remote]) {
+        const edited = await store.update({ id: 'one', body: 'after' });
+        expect(edited!.modified > future).toBe(true);
+        expect(await store.delete('one')).toBe(true);
+        expect((await store.deleteNotes(['many'])).affected).toBe(1);
+      }
+      await remote.importNotes(notes, []);
+      expect(await remote.list()).toHaveLength(0);
+      await pushLocalToTursoStore(remote, path.join(root, 'local.db'));
+      expect(await remote.list()).toHaveLength(0);
+    } finally {
+      remote.close();
+      local.close();
+    }
+  });
+
   it('converges deletions, recreations, and exact link additions/removals', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-sync-contract-test-'));
-    cleanupDirectories.push(root);
+    const root = fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'mnemo-sync-contract-test-'));
     const primaryPath = path.join(root, 'primary.db');
     const replicaPath = path.join(root, 'replica.db');
     const primary = new LocalNoteStore(primaryPath, path.join(root, 'primary-vault'));
