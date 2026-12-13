@@ -21,9 +21,12 @@ jobs:
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose Mnemo-Android-preview.apk
           sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' > install.log
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n mnemo -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          emulator -list-avds | grep mnemo
           sudo setfacl -m u:"$USER":rw /dev/kvm
-          emulator -avd mnemo -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          emulator -avd mnemo -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > emulator.log 2>&1 &
           timeout 180 adb wait-for-device || { tail -30 emulator.log; exit 1; }
           for i in {1..90}; do
             if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
