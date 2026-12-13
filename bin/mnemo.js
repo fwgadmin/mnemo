@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Dev / npm-bin entry: same dispatch as packaged Linux `mnemo`.
- * MCP and note commands run under Electron as Node so better-sqlite3 matches Electron's ABI.
+ * Source checkouts rebuild SQLite for Electron. Published CLI packages use Node's native ABI.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -11,7 +11,7 @@ const os = require('os');
 const root = path.join(__dirname, '..');
 const cliJs = path.join(root, 'dist', 'mnemo-cli.js');
 const httpJs = path.join(root, 'dist', 'mnemo-mcp-http.js');
-const electronBin = require('electron');
+const sourceCheckout = fs.existsSync(path.join(root, 'src', 'main', 'cli.ts'));
 const nodePath = path.join(root, 'node_modules');
 
 /** Resolves Forge with npm/yarn/pnpm layouts (not only node_modules/@electron-forge/...). */
@@ -26,6 +26,10 @@ function resolveForgeCli() {
 const forgeCli = resolveForgeCli();
 
 let argv = process.argv.slice(2);
+if (argv[0] === '--version' || argv[0] === '-V') {
+  console.log(require('../package.json').version);
+  process.exit(0);
+}
 
 /** Same rules as src/main/cliConfig.ts cliConfigPath() — keep in sync. */
 function cliConfigPath() {
@@ -126,7 +130,9 @@ Source: src/shared/userGuide.ts
 `);
 }
 
-function runElectronAsNode(script, args) {
+function runBundle(script, args) {
+  if (!sourceCheckout) return runNode(script, args);
+  const electronBin = require('electron');
   const env = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: '1',
@@ -138,11 +144,15 @@ function runElectronAsNode(script, args) {
 }
 
 function runNode(script, args) {
-  const child = spawn(process.execPath, [script, ...args], { stdio: 'inherit', cwd: root });
+  const child = spawn(process.execPath, [script, ...args], { stdio: 'inherit' });
   child.on('exit', (code) => process.exit(code ?? 1));
 }
 
 function runGui(userArgs) {
+  if (!sourceCheckout) {
+    console.error('For the desktop app, download Mnemo from https://github.com/fwgadmin/mnemo/releases/latest');
+    process.exit(1);
+  }
   const forgeArgs = ['start'];
   if (userArgs.length > 0) {
     forgeArgs.push('--', ...userArgs);
@@ -204,7 +214,7 @@ function runGui(userArgs) {
 
 if (argv[0] === '-h' || argv[0] === '--help') {
   if (fs.existsSync(cliJs)) {
-    runElectronAsNode(cliJs, ['--help']);
+    runBundle(cliJs, ['--help']);
   } else {
     printWrapperHelp();
     console.error('For note/mcp usage details, run: npm run build:cli');
@@ -212,7 +222,7 @@ if (argv[0] === '-h' || argv[0] === '--help') {
   }
 } else if (argv[0] === 'help') {
   if (fs.existsSync(cliJs)) {
-    runElectronAsNode(cliJs, argv);
+    runBundle(cliJs, argv);
   } else {
     printWrapperHelp();
     console.error('For note/mcp usage details, run: npm run build:cli');
@@ -225,7 +235,7 @@ if (argv[0] === '-h' || argv[0] === '--help') {
     console.error('Run: npm run build:cli   (missing dist/mnemo-cli.js)');
     process.exit(1);
   } else {
-    runElectronAsNode(cliJs, argv);
+    runBundle(cliJs, argv);
   }
 } else if (argv.length >= 1) {
   const cmd = argv[0];
@@ -235,7 +245,7 @@ if (argv[0] === '-h' || argv[0] === '--help') {
       console.error('Run: npm run build:mcp-http');
       process.exit(1);
     }
-    runNode(httpJs, []);
+    runBundle(httpJs, []);
   } else if (lc === 'gui') {
     runGui(argv.slice(1));
   } else if (shouldRunVaultCli(argv)) {
@@ -243,7 +253,7 @@ if (argv[0] === '-h' || argv[0] === '--help') {
       console.error('Run: npm run build:cli   (missing dist/mnemo-cli.js)');
       process.exit(1);
     }
-    runElectronAsNode(cliJs, argv);
+    runBundle(cliJs, argv);
   } else {
     runGui(argv);
   }

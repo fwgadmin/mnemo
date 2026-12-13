@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Rebuild better-sqlite3 for Electron's Node ABI.
- * The mnemo CLI runs with ELECTRON_RUN_AS_NODE; the default npm install
- * compiles native addons for the system Node, which mismatches Electron.
+ * Only source checkouts run the desktop app. Published CLI packages use
+ * the native addon built by npm for the installing Node process.
  */
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -14,6 +14,7 @@ if (process.env.MNEMO_SKIP_NATIVE_REBUILD === '1') {
 }
 
 const root = path.join(__dirname, '..');
+if (!fs.existsSync(path.join(root, 'src', 'main', 'cli.ts'))) process.exit(0);
 let electronVer;
 try {
   electronVer = require(path.join(root, 'node_modules', 'electron', 'package.json')).version;
