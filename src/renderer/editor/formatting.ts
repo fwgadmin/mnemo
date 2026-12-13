@@ -56,16 +56,25 @@ export function toggleInlineSpec(state: EditorState, format: InlineFormat): Tran
       const padding = text.startsWith(marker) || text.endsWith(marker) ? ' ' : '';
       const left = fence + padding;
       const right = padding + fence;
-      if (state.sliceDoc(Math.max(0, from - left.length), from) === left &&
-          state.sliceDoc(to, to + right.length) === right) {
+      const before = state.sliceDoc(state.doc.lineAt(from).from, from);
+      const after = state.sliceDoc(to, state.doc.lineAt(to).to);
+      const pad = Number(before.endsWith(' ') && after.startsWith(' '));
+      const start = runLength(before.slice(0, before.length - pad), marker, true);
+      const end = runLength(after.slice(pad), marker, false);
+      const containsRun = (value: string, size: number) =>
+        Array.from(value.matchAll(/`+/g)).some(run => run[0].length === size);
+      if (start && start === end && !containsRun(text, start) &&
+          (pad || (!text.startsWith(marker) && !text.endsWith(marker)))) {
+        const strip = start + pad;
         return {
-          changes: [{ from: from - left.length, to: from }, { from: to, to: to + right.length }],
-          range: EditorSelection.range(from - left.length, to - left.length),
+          changes: [{ from: from - strip, to: from }, { from: to, to: to + strip }],
+          range: EditorSelection.range(from - strip, to - strip),
         };
       }
       const opening = runLength(text, marker, false);
-      if (opening && opening === runLength(text, marker, true) && text.length > 2 * opening &&
-          !text.slice(opening, -opening).includes(marker.repeat(opening))) {
+      if (opening && !before.endsWith(marker) && !after.startsWith(marker) &&
+          opening === runLength(text, marker, true) && text.length > 2 * opening &&
+          !containsRun(text.slice(opening, -opening), opening)) {
         const inner = text.slice(opening, -opening);
         const strip = opening + Number(inner.startsWith(' ') && inner.endsWith(' ') && !!inner.trim());
         return {
@@ -73,6 +82,8 @@ export function toggleInlineSpec(state: EditorState, format: InlineFormat): Tran
           range: EditorSelection.range(from, to - 2 * strip),
         };
       }
+      // A partial span cannot be toggled without joining or splitting literal backticks.
+      if (before.endsWith(marker) || after.startsWith(marker)) return { range };
       return {
         changes: [{ from, insert: left }, { from: to, insert: right }],
         range: EditorSelection.range(from + left.length, to + left.length),

@@ -29,6 +29,10 @@ describe('inline formatting toggles', () => {
     expect(inline('``[a`b]``', 'code')).toBe('[a`b]');
     expect(inline('[`tick]', 'code')).toBe('`` [`tick] ``');
     expect(inline('[`` `tick ``]', 'code')).toBe('[`tick]');
+    expect(inline('``[a]`b``', 'code')).toBe('``[a]`b``');
+    expect(inline('``[word]``', 'code')).toBe('[word]');
+    expect(inline('`` [word] ``', 'code')).toBe('[word]');
+    expect(inline('[`a``b`]', 'code')).toBe('[a``b]');
   });
 
   it('wraps, then unwraps from outside or inside the markers', () => {

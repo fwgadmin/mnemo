@@ -113,6 +113,7 @@ describe('live preview decorations', () => {
 describe('highlight rendering', () => {
   it('preserves nested formatting inside highlights without consuming later paragraphs', async () => {
     const html = await markdownToClipboardHtml('==**bold** and *italic*== then ==x==\n\n===plain===\n\n==open\nend==');
+    expect(await markdownToClipboardHtml('==**first\nsecond**==')).not.toContain('<mark>');
     expect(html).toContain('<mark><strong>bold</strong> and <em>italic</em></mark> then <mark>x</mark>');
     expect(html).toContain('===plain===');
     expect(html).toContain('==open\nend==');

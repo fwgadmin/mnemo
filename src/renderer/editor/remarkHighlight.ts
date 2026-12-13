@@ -7,6 +7,7 @@
 interface MdNode {
   type: string;
   value?: string;
+  position?: { start: { line: number }; end: { line: number } };
   children?: MdNode[];
   data?: { hName?: string };
 }
@@ -20,7 +21,8 @@ function walk(node: MdNode): void {
   for (const child of node.children) {
     if (child.type !== 'text' || !child.value) {
       walk(child);
-      if (child.type === 'break' || child.value?.includes('\n')) open = -1;
+      if (child.type === 'break' || child.value?.includes('\n') ||
+          child.position?.start.line !== child.position?.end.line) open = -1;
       next.push(child);
       continue;
     }

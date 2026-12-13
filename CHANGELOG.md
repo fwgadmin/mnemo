@@ -7,6 +7,7 @@
 - Preserved whitespace during imports, restricted frontmatter parsing to data and kept identical relative paths in different folders separate.
 - Scoped note and link operations to the current workspace. New notes now update the link graph immediately.
 - Improved sync when device clocks disagree and preserved mobile drafts during concurrent uploads.
+- Added a separate SQLite notebook for iPhone and Android, with offline editing, search and backlinks.
 - Updated dependencies and Windows test cleanup. Mobile binaries are distributed separately.
 
 ## 2.2.1 — 2026-11-13
