@@ -42,7 +42,7 @@ import {
   readRemoteConfigFromBootstrapDir,
 } from './userConfig';
 import { syncWorkspaceFolder } from './workspaceImport';
-import { relocateWikilinksAfterTitleChange, saveNoteWithOutgoingLinks } from './noteOutgoingLinks';
+import { readWorkspaceNote, createNoteWithLinks, setWorkspaceLinks, relocateWikilinksAfterTitleChange, saveNoteWithOutgoingLinks } from './noteOutgoingLinks';
 import {
   applyBootstrapRootOnly,
   archiveWorkspaceProfile,
@@ -75,8 +75,7 @@ import {
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { protectSecret, unprotectSecret, writePrivateJson } from './secretStorage';
 import { FileCapabilityStore, pathIsInside } from './fileCapabilities';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const matter = require('gray-matter');
+import { parseMarkdownImport } from './markdownImport';
 
 // ─── Windows shell registration (Squirrel install/uninstall hooks) ─────────────
 
@@ -187,22 +186,7 @@ let pendingExternalFile: string | null = null;
 /** Parse any text file and send it to the renderer as a new note import. */
 function sendFileToRenderer(win: BrowserWindow, filePath: string): void {
   try {
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    // Try gray-matter for .md files; for everything else use the raw content directly.
-    const ext = path.extname(filePath).toLowerCase();
-    let title: string;
-    let body: string;
-    if (ext === '.md') {
-      const parsed = matter(raw);
-      title = (parsed.data.title as string) || path.basename(filePath, ext);
-      body = (parsed.content as string).trim();
-    } else {
-      // No frontmatter parsing — use the filename (without extension, if any) as title
-      // and the full raw content as body.
-      title = path.basename(filePath, ext) || path.basename(filePath);
-      body = raw.trim();
-    }
-    win.webContents.send(IPC.FILE_OPENED_EXTERNALLY, { title, body });
+    win.webContents.send(IPC.FILE_OPENED_EXTERNALLY, readExternalTextFile(filePath));
   } catch {
     // Ignore unreadable / binary files
   }
@@ -289,18 +273,9 @@ function readExternalTextFile(filePath: string): {
   body: string;
 } {
   const raw = fs.readFileSync(filePath, 'utf-8');
-  const ext = path.extname(filePath).toLowerCase();
-  if (ext === '.md') {
-    const parsed = matter(raw);
-    return {
-      title: (parsed.data.title as string) || path.basename(filePath, ext),
-      body: (parsed.content as string).trim(),
-    };
-  }
-  return {
-    title: path.basename(filePath, ext) || path.basename(filePath),
-    body: raw.trim(),
-  };
+  const ext = path.extname(filePath);
+  const title = path.basename(filePath, ext) || path.basename(filePath);
+  return ext.toLowerCase() === '.md' ? parseMarkdownImport(raw, title) : { title, body: raw };
 }
 
 function canonicalExistingPath(filePath: string): string | null {
@@ -599,19 +574,17 @@ function registerIpcHandlers(): void {
   registerSheetFileIpc();
   ipcMain.handle(IPC.NOTE_CREATE, async (_event, input: CreateNoteInput) => {
     const ctx = await ensureActiveContext();
-    return ctx.store.create({
-      ...input,
-      tenantId: input.tenantId ?? ctx.tenantId,
-    });
+    return createNoteWithLinks(ctx.store, { ...input, tenantId: ctx.tenantId });
   });
 
   ipcMain.handle(IPC.NOTE_READ, async (_event, id: string) => {
     const ctx = await ensureActiveContext();
-    return ctx.store.read(id);
+    return readWorkspaceNote(ctx.store, id, ctx.tenantId);
   });
 
   ipcMain.handle(IPC.NOTE_UPDATE, async (_event, input: UpdateNoteInput) => {
     const ctx = await ensureActiveContext();
+    if (!await readWorkspaceNote(ctx.store, input.id, ctx.tenantId)) return null;
     return ctx.store.update(input);
   });
 
@@ -634,6 +607,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.NOTE_DELETE, async (_event, id: string) => {
     const ctx = await ensureActiveContext();
+    if (!await readWorkspaceNote(ctx.store, id, ctx.tenantId)) return false;
     return ctx.store.delete(id);
   });
 
@@ -654,6 +628,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.NOTE_BACKLINKS, async (_event, noteId: string) => {
     const ctx = await ensureActiveContext();
+    if (!await readWorkspaceNote(ctx.store, noteId, ctx.tenantId)) return [];
     return ctx.store.getBacklinks(noteId);
   });
 
@@ -668,7 +643,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.NOTE_UPDATE_LINKS, async (_event, sourceId: string, targetIds: string[]) => {
     const ctx = await ensureActiveContext();
-    return ctx.store.updateLinks(sourceId, targetIds);
+    return setWorkspaceLinks(ctx.store, ctx.tenantId, sourceId, targetIds);
   });
 
   ipcMain.handle(IPC.NOTE_RESOLVE_TITLE, async (_event, title: string) => {
@@ -904,14 +879,15 @@ function registerIpcHandlers(): void {
     }
     const folderRoot = path.resolve(result.filePaths[0]);
     const ctx = await ensureActiveContext();
+    const prefs = await readUiPreferencesMerged(ctx.store, app.getPath('userData'), ctx.workspaceId);
+    const mapPath = resolveWorkspaceImportMapPath();
+    const stats = await syncWorkspaceFolder(ctx.store, folderRoot, mapPath, ctx.tenantId, prefs.workspaceFolder ?? '');
     await mergeAndWriteUiPreferencesAsync(
       { workspaceFolder: folderRoot },
       app.getPath('userData'),
       ctx.store,
       ctx.workspaceId,
     );
-    const mapPath = resolveWorkspaceImportMapPath();
-    const stats = await syncWorkspaceFolder(ctx.store, folderRoot, mapPath, ctx.tenantId);
     return {
       ok: true as const,
       path: folderRoot,

@@ -1,22 +1,12 @@
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { createClient } from '@libsql/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import { TursoNoteStore } from './TursoNoteStore';
-
-const cleanupDirectories: string[] = [];
-
-afterEach(() => {
-  for (const dir of cleanupDirectories.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 describe('TursoNoteStore data contracts', () => {
   it('preserves search metadata and safely decodes malformed tags', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-turso-contract-test-'));
-    cleanupDirectories.push(root);
+    const root = fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'mnemo-turso-contract-test-'));
     const url = `file:${path.join(root, 'mnemo.db')}`;
     const store = new TursoNoteStore(url, '');
     await store.initSchema();
@@ -55,8 +45,7 @@ describe('TursoNoteStore data contracts', () => {
   });
 
   it('saves note content and links in one guarded write batch', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-turso-save-test-'));
-    cleanupDirectories.push(root);
+    const root = fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'mnemo-turso-save-test-'));
     const store = new TursoNoteStore(`file:${path.join(root, 'mnemo.db')}`, '');
     await store.initSchema();
     try {
@@ -83,8 +72,7 @@ describe('TursoNoteStore data contracts', () => {
   });
 
   it('moves and deletes notes across bounded remote batches', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-turso-bulk-test-'));
-    cleanupDirectories.push(root);
+    const root = fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'mnemo-turso-bulk-test-'));
     const url = `file:${path.join(root, 'mnemo.db')}`;
     const store = new TursoNoteStore(url, '');
     await store.initSchema();

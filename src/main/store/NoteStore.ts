@@ -31,6 +31,7 @@ import {
 } from '../../shared/searchQuery';
 import { parseStoredTags } from '../../shared/noteTags';
 import { migrateLocalNoteDatabase } from './migrations';
+import { nextRevision } from './revision';
 import { serializeNoteMarkdown } from './noteMarkdown';
 import type { AttachmentMeta, PutAttachmentInput, StoredAttachment, SyncAttachmentRow } from '../../shared/types';
 import { extensionForAttachmentMime, isAttachmentHash } from '../../shared/attachments';
@@ -111,7 +112,7 @@ export class LocalNoteStore implements INoteStore {
     const existing = await this.read(input.id);
     if (!existing) return null;
 
-    const now = new Date().toISOString();
+    const now = nextRevision(existing.modified);
     const title = input.title ?? existing.title;
     const body = input.body ?? existing.body;
     const tags = input.tags ?? existing.tags;
@@ -141,7 +142,7 @@ export class LocalNoteStore implements INoteStore {
     const existing = this.rowToNote(row);
     if (existing.modified !== input.expectedModified) return { status: 'conflict', current: existing };
 
-    const modified = new Date(Math.max(Date.now(), Date.parse(existing.modified) + 1)).toISOString();
+    const modified = nextRevision(existing.modified);
     const note: Note = {
       ...existing,
       title: input.title ?? existing.title,
@@ -214,7 +215,7 @@ export class LocalNoteStore implements INoteStore {
         input.includeDescendants,
       );
       if (!tags) return [];
-      const modified = new Date(Math.max(Date.now(), Date.parse(note.modified) + 1)).toISOString();
+      const modified = nextRevision(note.modified);
       return [{ note: { ...note, tags, modified } }];
     });
     if (updates.length === 0) return { requested: 0, affected: 0, affectedIds: [], failures: [], changes: [] };
@@ -258,15 +259,13 @@ export class LocalNoteStore implements INoteStore {
   async deleteNotes(ids: string[], tenantId: string = 'default'): Promise<BulkMutationResult> {
     const requestedIds = [...new Set(ids)];
     if (requestedIds.length === 0) return { requested: 0, affected: 0, affectedIds: [], failures: [], changes: [] };
-    const existing = new Set(
-      (this.db.prepare('SELECT id FROM notes WHERE tenant_id = ?').all(tenantId) as Array<{ id: string }>)
-        .map(row => row.id),
-    );
+    const rows = this.db.prepare('SELECT id, updated_at FROM notes WHERE tenant_id = ?')
+      .all(tenantId) as Array<{ id: string; updated_at: string }>;
+    const existing = new Map(rows.map(row => [row.id, row.updated_at]));
     const found = requestedIds.filter(id => existing.has(id));
     const failures = requestedIds
       .filter(id => !existing.has(id))
       .map(id => ({ id, error: 'Note not found in the active workspace.' }));
-    const deletedAt = new Date().toISOString();
     const tombstone = this.db.prepare(`
       INSERT INTO note_tombstones (id, tenant_id, deleted_at) VALUES (?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET tenant_id = excluded.tenant_id, deleted_at = excluded.deleted_at
@@ -276,7 +275,7 @@ export class LocalNoteStore implements INoteStore {
     try {
       this.db.transaction(() => {
         for (const id of found) {
-          tombstone.run(id, tenantId, deletedAt);
+          tombstone.run(id, tenantId, nextRevision(existing.get(id)!));
           if (remove.run(id, tenantId).changes !== 1) throw new Error(`Note ${id} changed during deletion.`);
         }
       })();
@@ -308,11 +307,11 @@ export class LocalNoteStore implements INoteStore {
   }
 
   delete(id: string): Promise<boolean> {
-    const row = this.db.prepare('SELECT tenant_id FROM notes WHERE id = ?').get(id) as
-      | { tenant_id: string }
+    const row = this.db.prepare('SELECT tenant_id, updated_at FROM notes WHERE id = ?').get(id) as
+      | { tenant_id: string; updated_at: string }
       | undefined;
     if (!row) return Promise.resolve(false);
-    const deletedAt = new Date().toISOString();
+    const deletedAt = nextRevision(row.updated_at);
     const result = this.db.transaction(() => {
       this.db.prepare(`
         INSERT INTO note_tombstones (id, tenant_id, deleted_at) VALUES (?, ?, ?)
@@ -358,6 +357,7 @@ export class LocalNoteStore implements INoteStore {
         SELECT nl.source_id, nl.target_id
         FROM note_links nl
         JOIN notes n ON n.id = nl.source_id
+        JOIN notes target ON target.id = nl.target_id AND target.tenant_id = n.tenant_id
         WHERE n.tenant_id = ?
       `)
       .all(tenantId) as Array<{ source_id: string; target_id: string }>;
@@ -426,6 +426,7 @@ export class LocalNoteStore implements INoteStore {
       SELECT n.ref, n.id, n.title, substr(n.body, 1, 120) AS snippet, n.tags, n.created_at, n.updated_at
       FROM note_links nl
       JOIN notes n ON n.id = nl.source_id
+      JOIN notes target ON target.id = nl.target_id AND target.tenant_id = n.tenant_id
       WHERE nl.target_id = ?
       ORDER BY n.updated_at DESC
     `).all(noteId) as any[];
@@ -475,6 +476,7 @@ export class LocalNoteStore implements INoteStore {
       SELECT nl.source_id as source, nl.target_id as target
       FROM note_links nl
       JOIN notes n ON n.id = nl.source_id
+      JOIN notes target ON target.id = nl.target_id AND target.tenant_id = n.tenant_id
       WHERE n.tenant_id = ?
     `).all(tenantId) as any[];
     return Promise.resolve(rows as Array<{ source: string; target: string }>);
@@ -757,7 +759,9 @@ export class LocalNoteStore implements INoteStore {
 
   private getLinksForNote(noteId: string): string[] {
     const rows = this.db.prepare(
-      'SELECT target_id FROM note_links WHERE source_id = ?'
+      `SELECT nl.target_id FROM note_links nl JOIN notes n ON n.id = nl.source_id
+         JOIN notes target ON target.id = nl.target_id AND target.tenant_id = n.tenant_id
+         WHERE nl.source_id = ?`
     ).all(noteId) as any[];
     return rows.map(r => r.target_id);
   }

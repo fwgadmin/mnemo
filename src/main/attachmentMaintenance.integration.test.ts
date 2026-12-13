@@ -1,16 +1,10 @@
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import type { INoteStore } from '../shared/types';
 import { LocalNoteStore } from './store/NoteStore';
 import { TursoNoteStore } from './store/TursoNoteStore';
 import { attachmentStats, convertInlineMedia, removeUnusedAttachments } from './attachmentMaintenance';
-
-const dirs: string[] = [];
-afterEach(() => {
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
-});
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64');
 const PDF = Buffer.from('%PDF-1.4 test').toString('base64');
@@ -48,8 +42,7 @@ async function exercise(store: INoteStore, vault?: string): Promise<void> {
 
 describe('attachment maintenance', () => {
   it('local store: converts inline media, reports stats, removes unused attachments', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-maint-'));
-    dirs.push(dir);
+    const dir = fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'mnemo-maint-'));
     const store = new LocalNoteStore(path.join(dir, 'mnemo.db'), path.join(dir, 'vault'));
     try {
       await exercise(store, path.join(dir, 'vault'));
@@ -59,10 +52,13 @@ describe('attachment maintenance', () => {
   });
 
   it('libSQL store: same behaviour', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-maint-r-'));
-    dirs.push(dir);
+    const dir = fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'mnemo-maint-r-'));
     const store = new TursoNoteStore(`file:${path.join(dir, 'r.db')}`, '');
-    await store.initSchema();
-    await exercise(store);
+    try {
+      await store.initSchema();
+      await exercise(store);
+    } finally {
+      store.close();
+    }
   });
 });

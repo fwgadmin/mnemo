@@ -3,8 +3,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const matter = require('gray-matter');
+import { parseMarkdownImport } from './markdownImport';
 import type { INoteStore } from '../shared/types';
 import { tagsForCategoryPath } from './cliCategory';
 import { refreshOutgoingLinksAfterBodyWrites } from './noteOutgoingLinks';
@@ -32,14 +31,6 @@ function workspaceCategoryTag(rootAbs: string, absFile: string): string {
   return `Workspace/${posix}`;
 }
 
-function parseMdBody(raw: string, fallbackTitle: string): { title: string; body: string } {
-  const parsed = matter(raw);
-  const title =
-    (typeof parsed.data?.title === 'string' && parsed.data.title.trim()) || fallbackTitle;
-  const body = typeof parsed.content === 'string' ? parsed.content.trim() : '';
-  return { title, body };
-}
-
 function walkMarkdownFiles(rootAbs: string, out: string[]): void {
   let entries: fs.Dirent[];
   try {
@@ -58,20 +49,23 @@ function walkMarkdownFiles(rootAbs: string, out: string[]): void {
   }
 }
 
-function loadMap(mapPath: string): Record<string, string> {
+type ImportMaps = Record<string, Record<string, string>>;
+
+function loadMaps(mapPath: string, legacyRoot?: string): ImportMaps {
   try {
     const raw = fs.readFileSync(mapPath, 'utf-8');
-    const j = JSON.parse(raw) as { version?: number; files?: Record<string, string> };
-    if (j.files && typeof j.files === 'object') return j.files;
+    const j = JSON.parse(raw) as { version?: number; roots?: ImportMaps; files?: Record<string, string> };
+    if (j.version === 2 && j.roots && typeof j.roots === 'object') return j.roots;
+    if (legacyRoot && j.files && typeof j.files === 'object') return { [path.resolve(legacyRoot)]: j.files };
   } catch {
     /* missing */
   }
   return {};
 }
 
-function saveMap(mapPath: string, files: Record<string, string>): void {
+function saveMaps(mapPath: string, roots: ImportMaps): void {
   fs.mkdirSync(path.dirname(mapPath), { recursive: true });
-  fs.writeFileSync(mapPath, JSON.stringify({ version: 1, files }, null, 2), 'utf-8');
+  fs.writeFileSync(mapPath, JSON.stringify({ version: 2, roots }, null, 2), 'utf-8');
 }
 
 /**
@@ -84,6 +78,7 @@ export async function syncWorkspaceFolder(
   mapPath: string,
   /** When set, new/updated notes use this tenant (inherit workspaces). */
   tenantId?: string,
+  previousRoot: string = rootAbs,
 ): Promise<WorkspaceSyncResult> {
   const rootResolved = path.resolve(rootAbs);
   if (!fs.existsSync(rootResolved) || !fs.statSync(rootResolved).isDirectory()) {
@@ -94,10 +89,13 @@ export async function syncWorkspaceFolder(
   walkMarkdownFiles(rootResolved, filesAbs);
   filesAbs.sort((a, b) => a.localeCompare(b));
 
-  const map = loadMap(mapPath);
+  // Relative paths only identify notes within their original folder.
+  const roots = loadMaps(mapPath, previousRoot);
+  const map = roots[rootResolved] ??= {};
   let imported = 0;
   let updated = 0;
   const touchedIds: string[] = [];
+  let titlesChanged = false;
   const tenant = tenantId ?? 'default';
 
   const seen = new Set<string>();
@@ -113,14 +111,17 @@ export async function syncWorkspaceFolder(
     }
     const ext = path.extname(abs);
     const fallbackTitle = path.basename(abs, ext) || 'Untitled';
-    const { title, body } = parseMdBody(raw, fallbackTitle);
+    const { title, body } = parseMarkdownImport(raw, fallbackTitle);
     const cat = workspaceCategoryTag(rootResolved, abs);
     const tags = tagsForCategoryPath(cat, []);
 
     const existingId = map[rel];
     if (existingId) {
       const existing = await store.read(existingId);
-      if (existing) {
+      if (existing && existing.tenantId === tenant && existing.kind === 'markdown') {
+        if (existing.title !== title) titlesChanged = true;
+        if (existing.title === title && existing.body === body &&
+            existing.tags.length === tags.length && tags.every((tag, i) => tag === existing.tags[i])) continue;
         await store.update({ id: existingId, title, body, tags });
         touchedIds.push(existingId);
         updated++;
@@ -135,16 +136,17 @@ export async function syncWorkspaceFolder(
     imported++;
   }
 
-  if (touchedIds.length > 0) {
-    await refreshOutgoingLinksAfterBodyWrites(store, touchedIds, tenant);
-  }
-
   for (const rel of Object.keys(map)) {
     if (!seen.has(rel)) {
       delete map[rel];
     }
   }
 
-  saveMap(mapPath, map);
+  saveMaps(mapPath, roots);
+  if (touchedIds.length > 0) {
+    // A previously unresolved link in an unchanged file can now have a target.
+    const refresh = imported || titlesChanged ? Object.values(map) : touchedIds;
+    await refreshOutgoingLinksAfterBodyWrites(store, refresh, tenant);
+  }
   return { imported, updated };
 }

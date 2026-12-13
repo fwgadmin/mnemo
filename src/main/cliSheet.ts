@@ -1,6 +1,7 @@
 /**
  * `mnemo sheet …` — create, print, and edit spreadsheet notes from the terminal.
  */
+import { readWorkspaceNote } from './noteOutgoingLinks';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { INoteStore, Note } from '../shared/types';
@@ -45,7 +46,7 @@ function takeBool(argv: string[], name: string): boolean {
 }
 
 async function resolveSheetNote(store: INoteStore, arg: string, tenantId: string): Promise<Note> {
-  const note = /^\d+$/.test(arg) ? await store.readByRef(Number(arg), tenantId) : await store.read(arg);
+  const note = /^\d+$/.test(arg) ? await store.readByRef(Number(arg), tenantId) : await readWorkspaceNote(store, arg, tenantId);
   if (!note) throw new Error(`No note ${arg}.`);
   if (note.kind !== 'sheet') throw new Error(`Note ${arg} (“${note.title}”) is not a spreadsheet.`);
   return note;

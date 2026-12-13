@@ -14,6 +14,32 @@ afterEach(() => {
 });
 
 describe('MCP server pinned to an explicit store (mnemo mcp --db)', () => {
+  it('indexes a new note immediately and scopes UUIDs and link targets to the current workspace', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-graph-'));
+    dirs.push(root);
+    const store = new LocalNoteStore(path.join(root, 'notes.db'), path.join(root, 'vault'));
+    const server = createMcpServer(store, { bootstrapRoot: root });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'test', version: '0' });
+    try {
+      await Promise.all([server.connect(a), client.connect(b)]);
+      const target = await store.create({ title: 'Destination', body: '' });
+      const other = await store.create({ title: 'Other', body: '', tenantId: 'other' });
+      await client.callTool({ name: 'create_note', arguments: { title: 'Source', body: '[[Destination]]' } });
+      const [source] = await store.getBacklinks(target.id);
+      expect(source?.title).toBe('Source');
+      const result = await client.callTool({ name: 'read_note', arguments: { id: other.id } });
+      expect(result.isError).toBe(true);
+      const links = await client.callTool({ name: 'link_notes', arguments: { sourceId: source!.id, targetIds: [other.id] } });
+      expect(links.isError).toBe(true);
+      expect((await store.read(source!.id))?.links).toEqual([target.id]);
+    } finally {
+      await client.close();
+      await server.close();
+      store.close();
+    }
+  });
+
   it('refuses switch_workspace instead of rewriting the machine-wide active workspace', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-pinned-'));
     dirs.push(root);

@@ -30,6 +30,7 @@ import {
 } from '../../shared/categoryMutation';
 import { parseStoredTags } from '../../shared/noteTags';
 import { migrateRemoteNoteDatabase } from './migrations';
+import { nextRevision } from './revision';
 import { serializeNoteMarkdown } from './noteMarkdown';
 import type { AttachmentMeta, PutAttachmentInput, StoredAttachment, SyncAttachmentRow } from '../../shared/types';
 import { isAttachmentHash } from '../../shared/attachments';
@@ -116,7 +117,9 @@ export class TursoNoteStore implements INoteStore {
     const [noteResult, linkResult] = await Promise.all([
       this.client.execute({ sql: 'SELECT * FROM notes WHERE id = ?', args: [id] }),
       this.client.execute({
-        sql: 'SELECT target_id FROM note_links WHERE source_id = ?',
+        sql: `SELECT nl.target_id FROM note_links nl JOIN notes n ON n.id = nl.source_id
+         JOIN notes target ON target.id = nl.target_id AND target.tenant_id = n.tenant_id
+         WHERE nl.source_id = ?`,
         args: [id],
       }),
     ]);
@@ -143,7 +146,7 @@ export class TursoNoteStore implements INoteStore {
     const existing = await this.read(input.id);
     if (!existing) return null;
 
-    const now = new Date().toISOString();
+    const now = nextRevision(existing.modified);
     const title = input.title ?? existing.title;
     const body = input.body ?? existing.body;
     const tags = input.tags ?? existing.tags;
@@ -164,7 +167,7 @@ export class TursoNoteStore implements INoteStore {
     if (!existing) return { status: 'not-found' };
     if (existing.modified !== input.expectedModified) return { status: 'conflict', current: existing };
 
-    const modified = new Date(Math.max(Date.now(), Date.parse(existing.modified) + 1)).toISOString();
+    const modified = nextRevision(existing.modified);
     const links = [...new Set(targetIds)].filter(id => id !== input.id);
     const note: Note = {
       ...existing,
@@ -239,7 +242,7 @@ export class TursoNoteStore implements INoteStore {
         input.includeDescendants,
       );
       if (!tags) return [];
-      const modified = new Date(Math.max(Date.now(), Date.parse(note.modified) + 1)).toISOString();
+      const modified = nextRevision(note.modified);
       return [{ note: { ...note, tags, modified } }];
     });
     const failures: BulkMutationResult['failures'] = [];
@@ -286,7 +289,7 @@ export class TursoNoteStore implements INoteStore {
   async deleteNotes(ids: string[], tenantId: string = 'default'): Promise<BulkMutationResult> {
     const requestedIds = [...new Set(ids)];
     if (requestedIds.length === 0) return { requested: 0, affected: 0, affectedIds: [], failures: [], changes: [] };
-    const existing = new Set((await this.list(tenantId)).map(note => note.id));
+    const existing = new Map((await this.list(tenantId)).map(note => [note.id, note.modified]));
     const found = requestedIds.filter(id => existing.has(id));
     const failures = requestedIds
       .filter(id => !existing.has(id))
@@ -295,7 +298,6 @@ export class TursoNoteStore implements INoteStore {
     const affectedIds: string[] = [];
     for (let offset = 0; offset < found.length; offset += BULK_MUTATION_CHUNK_SIZE) {
       const chunk = found.slice(offset, offset + BULK_MUTATION_CHUNK_SIZE);
-      const deletedAt = new Date().toISOString();
       const statements: import('@libsql/client').InStatement[] = [];
       for (const id of chunk) {
         statements.push(
@@ -303,7 +305,7 @@ export class TursoNoteStore implements INoteStore {
             sql: `INSERT INTO note_tombstones (id, tenant_id, deleted_at) VALUES (?, ?, ?)
                   ON CONFLICT(id) DO UPDATE SET tenant_id = excluded.tenant_id, deleted_at = excluded.deleted_at
                   WHERE excluded.deleted_at > note_tombstones.deleted_at`,
-            args: [id, tenantId, deletedAt],
+            args: [id, tenantId, nextRevision(existing.get(id)!)],
           },
           { sql: 'DELETE FROM note_links WHERE source_id = ? OR target_id = ?', args: [id, id] },
           { sql: 'DELETE FROM notes WHERE id = ? AND tenant_id = ?', args: [id, tenantId] },
@@ -338,12 +340,12 @@ export class TursoNoteStore implements INoteStore {
 
   async delete(id: string): Promise<boolean> {
     const existing = await this.client.execute({
-      sql: 'SELECT tenant_id FROM notes WHERE id = ?',
+      sql: 'SELECT tenant_id, updated_at FROM notes WHERE id = ?',
       args: [id],
     });
     const tenantId = existing.rows[0]?.['tenant_id'] as string | undefined;
     if (!tenantId) return false;
-    const deletedAt = new Date().toISOString();
+    const deletedAt = nextRevision(existing.rows[0]!['updated_at'] as string);
     const results = await this.client.batch([
       {
         sql: `INSERT INTO note_tombstones (id, tenant_id, deleted_at) VALUES (?, ?, ?)
@@ -393,6 +395,7 @@ export class TursoNoteStore implements INoteStore {
         sql: `SELECT nl.source_id, nl.target_id
               FROM note_links nl
               JOIN notes n ON n.id = nl.source_id
+              JOIN notes target ON target.id = nl.target_id AND target.tenant_id = n.tenant_id
               WHERE n.tenant_id = ?`,
         args: [tenantId],
       }),
@@ -470,6 +473,7 @@ export class TursoNoteStore implements INoteStore {
       sql: `SELECT n.ref, n.id, n.title, substr(n.body, 1, 120) AS snippet, n.tags, n.created_at, n.updated_at
             FROM note_links nl
             JOIN notes n ON n.id = nl.source_id
+            JOIN notes target ON target.id = nl.target_id AND target.tenant_id = n.tenant_id
             WHERE nl.target_id = ?
             ORDER BY n.updated_at DESC`,
       args: [noteId],
@@ -529,6 +533,7 @@ export class TursoNoteStore implements INoteStore {
       sql: `SELECT nl.source_id as source, nl.target_id as target
             FROM note_links nl
             JOIN notes n ON n.id = nl.source_id
+            JOIN notes target ON target.id = nl.target_id AND target.tenant_id = n.tenant_id
             WHERE n.tenant_id = ?`,
       args: [tenantId],
     });
@@ -743,8 +748,9 @@ export class TursoNoteStore implements INoteStore {
     writeAttachmentMirror(this.vaultPath, row, bytes);
   }
 
-  /** No-op: HTTP client has no persistent connection to tear down. */
-  close(): void { /* no-op */ }
+  close(): void {
+    this.client.close();
+  }
 
   /**
    * Full export of notes, links, and deletion tombstones for synchronization.

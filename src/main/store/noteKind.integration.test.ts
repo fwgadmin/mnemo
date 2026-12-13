@@ -1,21 +1,14 @@
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import { LocalNoteStore } from './NoteStore';
 import { TursoNoteStore } from './TursoNoteStore';
 import { pullTursoIntoLocalStore, pushLocalToTursoStore } from '../storePullRemote';
 import { emptySheetDoc, serializeSheetDoc } from '../../shared/sheet';
 
-const dirs: string[] = [];
-afterEach(() => {
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
-});
-
 describe('note kind', () => {
   it('persists sheet kind through create, list, read, push, pull, and the Markdown mirror', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-kind-'));
-    dirs.push(dir);
+    const dir = fs.mkdtempSync(path.join(inject('databaseTestRoot'), 'mnemo-kind-'));
     const remote = new TursoNoteStore(`file:${path.join(dir, 'remote.db')}`, '');
     await remote.initSchema();
     const a = new LocalNoteStore(path.join(dir, 'a.db'), path.join(dir, 'a-vault'));
@@ -41,5 +34,6 @@ describe('note kind', () => {
     } finally {
       b.close();
     }
+    remote.close();
   });
 });

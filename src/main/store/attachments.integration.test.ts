@@ -1,24 +1,16 @@
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import { ATTACHMENT_CHUNK_BYTES } from '../../shared/attachments';
 import type { INoteStore } from '../../shared/types';
 import { LocalNoteStore } from './NoteStore';
 import { TursoNoteStore } from './TursoNoteStore';
 import { pullTursoIntoLocalStore, pushLocalToTursoStore } from '../storePullRemote';
 
-const cleanupDirectories: string[] = [];
-
-afterEach(() => {
-  for (const dir of cleanupDirectories.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
-});
-
 function root(label: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `mnemo-attach-${label}-`));
-  cleanupDirectories.push(dir);
+  const dir = fs.mkdtempSync(path.join(inject('databaseTestRoot'), `mnemo-attach-${label}-`));
   return dir;
 }
 
@@ -73,8 +65,12 @@ describe('attachment storage', () => {
   it('libSQL store round-trips multi-chunk attachments, dedupes, scopes by tenant, purges', async () => {
     const dir = root('remote');
     const store = new TursoNoteStore(`file:${path.join(dir, 'remote.db')}`, '', path.join(dir, 'vault'));
-    await store.initSchema();
-    await exerciseStore(store);
+    try {
+      await store.initSchema();
+      await exerciseStore(store);
+    } finally {
+      store.close();
+    }
   });
 
   it('treats a corrupted chunk as unavailable instead of serving bad bytes', async () => {
@@ -143,5 +139,6 @@ describe('attachment synchronization', () => {
       replica.close();
     }
     expect(await remote.listAttachmentRows()).toHaveLength(2);
+    remote.close();
   });
 });

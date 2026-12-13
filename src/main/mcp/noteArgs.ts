@@ -1,4 +1,5 @@
 /** Shared MCP argument helpers for note-targeting tools. */
+import { readWorkspaceNote } from '../noteOutgoingLinks';
 import { z } from 'zod';
 import type { INoteStore } from '../../shared/types';
 
@@ -26,7 +27,7 @@ export async function resolveToNoteId(
     return { ok: false, text: 'Provide exactly one of id or ref' };
   }
   if (hasId) {
-    const n = await store.read(args.id!);
+    const n = await readWorkspaceNote(store, args.id!, tenantId);
     if (!n) return { ok: false, text: `Note ${args.id} not found` };
     return { ok: true, id: n.id };
   }

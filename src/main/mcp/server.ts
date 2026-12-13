@@ -10,7 +10,7 @@ import type {
 } from '../../shared/types';
 import { mergeAndWriteUiPreferencesAsync, readUiPreferencesMerged } from '../uiPreferences';
 import { recomputeAutolinks } from '../autolinkRecompute';
-import { refreshOutgoingLinksForNote, relocateWikilinksAfterTitleChange } from '../noteOutgoingLinks';
+import { readWorkspaceNote, createNoteWithLinks, setWorkspaceLinks, refreshOutgoingLinksForNote, relocateWikilinksAfterTitleChange } from '../noteOutgoingLinks';
 import {
   categoryPathFromTags,
   filterNotesByCategory,
@@ -170,9 +170,9 @@ export function createMcpServer(
     new ResourceTemplate('mnemo://notes/{id}', { list: undefined }),
     { description: 'A single note by ID', mimeType: 'text/markdown' },
     async (uri, variables) => {
-      const { store } = await resolve();
+      const { store, tenantId } = await resolve();
       const id = String(variables.id);
-      const note = await store.read(id);
+      const note = await readWorkspaceNote(store, id, tenantId);
       if (!note) {
         return { contents: [{ uri: uri.href, mimeType: 'text/plain', text: `Note ${id} not found` }] };
       }
@@ -199,7 +199,7 @@ export function createMcpServer(
     },
     async (args) => {
       const { store, tenantId, workspaceId } = await resolve();
-      const note = await store.create({
+      const note = await createNoteWithLinks(store, {
         title: args.title,
         body: args.body,
         tags: args.tags,
@@ -220,7 +220,7 @@ export function createMcpServer(
       if (bad) return { content: [{ type: 'text', text: bad }], isError: true };
       let note = null;
       if (args.id != null && args.id.length > 0) {
-        note = await store.read(args.id);
+        note = await readWorkspaceNote(store, args.id, tenantId);
         if (!note) {
           return { content: [{ type: 'text', text: `Note ${args.id} not found` }], isError: true };
         }
@@ -768,7 +768,7 @@ export function createMcpServer(
     { sourceId: z.string(), targetIds: z.array(z.string()) },
     async (args) => {
       const { store, tenantId, workspaceId } = await resolve();
-      await store.updateLinks(args.sourceId, args.targetIds);
+      await setWorkspaceLinks(store, tenantId, args.sourceId, args.targetIds);
       return { content: [{ type: 'text', text: `Linked ${args.sourceId} → [${args.targetIds.join(', ')}]` }] };
     },
   );
@@ -844,7 +844,7 @@ export function createMcpServer(
     { id: z.string() },
     async (args) => {
       const { store, tenantId, workspaceId } = await resolve();
-      const note = await store.read(args.id);
+      const note = await readWorkspaceNote(store, args.id, tenantId);
       if (!note) {
         return {
           messages: [{
@@ -871,7 +871,7 @@ export function createMcpServer(
     { id1: z.string(), id2: z.string() },
     async (args) => {
       const { store, tenantId, workspaceId } = await resolve();
-      const [n1, n2] = await Promise.all([store.read(args.id1), store.read(args.id2)]);
+      const [n1, n2] = await Promise.all([readWorkspaceNote(store, args.id1, tenantId), readWorkspaceNote(store, args.id2, tenantId)]);
       if (!n1 || !n2) {
         const missing = !n1 ? args.id1 : args.id2;
         return {
