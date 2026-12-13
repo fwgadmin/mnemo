@@ -1,0 +1,80 @@
+name: Native mobile previews
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mobile/device-notebooks]
+    paths: ['apps/mnemo-mobile/**', '.github/workflows/mobile-preview.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-latest
+          - platform: ios
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: apps/mnemo-mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mnemo-mobile/package-lock.json
+      - if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - run: npm ci --no-audit && npm run typecheck
+      - name: Generate native project
+        run: |
+          node -e "const a=require('./app.json'); a.expo.android.package+='.preview'; require('fs').writeFileSync('app.json',JSON.stringify(a))"
+          npx expo prebuild --platform ${{ matrix.platform }} --no-install
+          mkdir preview
+      - name: Build standalone Android preview
+        if: matrix.platform == 'android'
+        env:
+          NODE_ENV: production
+        run: |
+          cd android
+          # Use a unique, disposable preview key instead of the public template key.
+          keytool -genkeypair -keystore app/preview.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Mnemo Preview'
+          mv app/preview.keystore app/debug.keystore
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=3 -PreactNativeArchitectures=arm64-v8a,x86_64
+          cp app/build/outputs/apk/release/app-release.apk ../preview/Mnemo-Android-preview.apk
+      - name: Build iPhone simulator app
+        if: matrix.platform == 'ios'
+        run: |
+          cd ios
+          pod install > "$RUNNER_TEMP/pod.log" 2>&1 || { tail -80 "$RUNNER_TEMP/pod.log"; exit 1; }
+          NODE_ENV=production xcodebuild -quiet -workspace Mnemo.xcworkspace -scheme Mnemo -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES > "$RUNNER_TEMP/xcode.log" 2>&1 || { tail -80 "$RUNNER_TEMP/xcode.log"; exit 1; }
+          ditto -c -k --keepParent "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Mnemo.app" ../preview/Mnemo-iOS-simulator.zip
+      - name: Launch on a simulated iPhone
+        if: matrix.platform == 'ios'
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Mnemo.app"
+          xcrun simctl launch "$device" com.ferrowood.mnemo.mobile
+          sleep 12
+          xcrun simctl io "$device" screenshot preview/iphone.png
+          xcrun simctl spawn "$device" launchctl list | grep com.ferrowood.mnemo.mobile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mnemo-${{ matrix.platform }}
+          path: apps/mnemo-mobile/preview/*
+          if-no-files-found: error

@@ -1,3 +1,4 @@
+import * as device from '../data/deviceNotes';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -27,13 +28,15 @@ export function SearchScreen() {
   const [loading, setLoading] = useState(false);
 
   const runSearch = useCallback(async () => {
-    if (!client || !q.trim()) {
+    if (!q.trim()) {
       setResults([]);
       return;
     }
     setLoading(true);
     try {
-      if (isOnline) {
+      if (!client) {
+        setResults(await device.search(q));
+      } else if (isOnline) {
         const rows = await searchNotes(client, q.trim(), tenantId);
         setResults(rows);
       } else {
@@ -68,7 +71,7 @@ export function SearchScreen() {
           value={q}
           onChangeText={setQ}
           onSubmitEditing={() => void runSearch()}
-          placeholder={isOnline ? 'Search notes (full-text)' : 'Search cached titles & snippets'}
+          placeholder={!client || isOnline ? 'Search notes (full-text)' : 'Search cached titles & snippets'}
           placeholderTextColor={theme.textMuted}
           returnKeyType="search"
           autoFocus

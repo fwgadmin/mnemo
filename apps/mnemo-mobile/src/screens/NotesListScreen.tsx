@@ -43,13 +43,6 @@ export function NotesListScreen({ refreshToken = 0 }: { refreshToken?: number })
   const [searchQuery, setSearchQuery] = useState('');
 
   const load = useCallback(async () => {
-    if (!client) {
-      setNotes([]);
-      setFromCache(false);
-      setLoading(false);
-      setError(null);
-      return;
-    }
     setError(null);
     try {
       if (isOnline && client) {
@@ -115,21 +108,20 @@ export function NotesListScreen({ refreshToken = 0 }: { refreshToken?: number })
   }
 
   const emptyMessage = (() => {
-    if (!configured) return 'Connect to Turso in Settings.';
     if (searchQuery.trim()) return 'No notes match your search.';
-    return 'No notes in this view.';
+    return category ? 'No notes in this view.' : 'Tap + to write your first note.';
   })();
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <OfflineBanner />
+      {configured && <OfflineBanner />}
       <View style={{ paddingTop: insets.top, paddingHorizontal: 16, paddingBottom: 8 }}>
         <View style={styles.headerRow}>
           <View style={styles.headerTitles}>
             <Text style={[styles.title, { color: theme.text }]}>Notes</Text>
             {!configured ? (
               <Text style={[styles.hint, { color: theme.textMuted }]}>
-                Add your Turso URL and token under the Settings tab.
+                On this device
               </Text>
             ) : null}
             {error ? <Text style={[styles.err, { color: theme.danger }]}>{error}</Text> : null}
@@ -142,7 +134,7 @@ export function NotesListScreen({ refreshToken = 0 }: { refreshToken?: number })
         </View>
       </View>
 
-      {configured && paths.length > 0 ? (
+      {paths.length > 0 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -172,20 +164,18 @@ export function NotesListScreen({ refreshToken = 0 }: { refreshToken?: number })
         </ScrollView>
       ) : null}
 
-      {configured ? (
-        <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
-          <TextInput
-            style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search notes…"
-            placeholderTextColor={theme.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-          />
-        </View>
-      ) : null}
+      <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
+        <TextInput
+          style={[styles.search, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search notes…"
+          placeholderTextColor={theme.textMuted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+        />
+      </View>
 
       {loading && !refreshing ? (
         <View style={styles.center}>
@@ -222,22 +212,22 @@ export function NotesListScreen({ refreshToken = 0 }: { refreshToken?: number })
         />
       )}
 
-      {configured ? (
-        <Pressable
-          style={[styles.fab, { backgroundColor: theme.primary }]}
-          onPress={() => {
-            void (async () => {
-              try {
-                const { id } = await persistNoteCreate(client, tenantId, isOnline);
-                navigate('NoteDetail', { noteId: id });
-              } catch (e) {
-                setError(e instanceof Error ? e.message : String(e));
-              }
-            })();
-          }}>
-          <Text style={[styles.fabText, { color: theme.primaryText }]}>＋</Text>
-        </Pressable>
-      ) : null}
+      <Pressable
+        accessibilityLabel="New note"
+        accessibilityRole="button"
+        style={[styles.fab, { backgroundColor: theme.primary }]}
+        onPress={() => {
+          void (async () => {
+            try {
+              const { id } = await persistNoteCreate(client, tenantId, isOnline);
+              navigate('NoteDetail', { noteId: id });
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          })();
+        }}>
+        <Text style={[styles.fabText, { color: theme.primaryText }]}>＋</Text>
+      </Pressable>
     </View>
   );
 }

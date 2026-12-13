@@ -1,3 +1,4 @@
+import * as device from '../data/deviceNotes';
 import type { Client } from '@libsql/client/web';
 import { randomUUID } from '../lib/randomUUID';
 import { createNote, deleteNote, getNote, listNotes, updateNote } from '../data/turso';
@@ -30,7 +31,8 @@ export async function loadNotesWithFallback(
   tenantId: string,
   isOnline: boolean,
 ): Promise<{ notes: NoteListItem[]; fromCache: boolean }> {
-  if (client && isOnline) {
+  if (!client) return { notes: await device.list(), fromCache: false };
+  if (isOnline) {
     try {
       const rows = await listNotes(client, tenantId);
       await saveNoteListCache(tenantId, rows);
@@ -52,7 +54,8 @@ export async function loadNoteWithFallback(
   isOnline: boolean,
   noteId: string,
 ): Promise<Note | null> {
-  if (client && isOnline) {
+  if (!client) return device.read(noteId);
+  if (isOnline) {
     try {
       const remote = await getNote(client, noteId);
       if (remote?.tenantId === tenantId) {
@@ -85,12 +88,13 @@ export async function persistNoteUpdate(
     modified: now,
   };
 
+  if (!client) return device.update(merged);
   await saveNoteCache(merged);
   await mergeNoteIntoListCache(tenantId, merged);
 
   const input = fullUpdateFromNote(merged);
 
-  if (client && isOnline) {
+  if (isOnline) {
     try {
       const updated = await updateNote(client, input, tenantId);
       if (!updated) throw new Error('Note unavailable');
@@ -131,6 +135,7 @@ export async function persistNoteCreate(
     hideHeader: false,
   };
 
+  if (!client) return { note: await device.create(stub), id };
   await saveNoteCache(stub);
   await mergeNoteIntoListCache(tenantId, stub);
 
@@ -143,7 +148,7 @@ export async function persistNoteCreate(
     hideHeader: false,
   };
 
-  if (client && isOnline) {
+  if (isOnline) {
     try {
       const created = await createNote(client, createInput);
       await refreshOutgoingLinksForNote(client, created.id, tenantId);
@@ -166,10 +171,11 @@ export async function persistNoteDelete(
   isOnline: boolean,
   noteId: string,
 ): Promise<void> {
+  if (!client) return device.remove(noteId);
   await removeNoteCache(noteId);
   await removeNoteFromListCache(tenantId, noteId);
 
-  if (client && isOnline) {
+  if (isOnline) {
     try {
       await deleteNote(client, noteId, tenantId);
     } catch {
