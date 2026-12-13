@@ -8,6 +8,7 @@ const KEY_URL = 'mnemo_turso_url';
 const KEY_TOKEN = 'mnemo_turso_token';
 const KEY_TENANT = 'mnemo_tenant_id';
 const KEY_MODE = 'mnemo_notebook_mode';
+const KEY_MANUAL = 'mnemo_configured_workspace';
 
 type SecureStoreModule = {
   getItemAsync: (key: string, options?: object) => Promise<string | null>;
@@ -215,6 +216,14 @@ export async function usingDeviceNotes(): Promise<boolean> {
   return (await getItem(KEY_MODE)) === 'device';
 }
 
+// Before the picker existed, the saved tenant was the ID entered in Settings.
+export async function configuredWorkspace(legacyId: string): Promise<string> {
+  const id = await getItem(KEY_MANUAL);
+  if (id) return id;
+  await setItem(KEY_MANUAL, legacyId);
+  return legacyId;
+}
+
 // Keep the saved database and its last workspace when returning to local notes.
 export async function saveWorkspace(id: string | null): Promise<void> {
   if (id !== null) await setItem(KEY_TENANT, id);
@@ -225,10 +234,11 @@ export async function saveConnection(input: StoredConnection): Promise<void> {
   await Promise.all([
     setItem(KEY_URL, input.url.trim()),
     setItem(KEY_TOKEN, input.token.trim()),
+    setItem(KEY_MANUAL, input.tenantId.trim() || 'default'),
     saveWorkspace(input.tenantId.trim() || 'default'),
   ]);
 }
 
 export async function clearConnection(): Promise<void> {
-  await Promise.all([KEY_URL, KEY_TOKEN, KEY_TENANT, KEY_MODE].map(removeItem));
+  await Promise.all([KEY_URL, KEY_TOKEN, KEY_TENANT, KEY_MODE, KEY_MANUAL].map(removeItem));
 }

@@ -45,7 +45,9 @@ export function WorkspacePicker() {
         <Ionicons name={id === null ? 'phone-portrait-outline' : 'cloud-outline'} size={21} color={theme.textMuted} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.name, { color: theme.text }]}>{name}</Text>
-          <Text style={{ color: theme.textMuted, fontSize: 13 }}>{id ?? 'Local notes only'}</Text>
+          {id !== name && (
+            <Text style={{ color: theme.textMuted, fontSize: 13 }}>{id ?? 'Local notes only'}</Text>
+          )}
         </View>
         {selected && <Ionicons name="checkmark" size={23} color={theme.primary} />}
       </Pressable>

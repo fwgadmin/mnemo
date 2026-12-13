@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { databaseKey, discoverWorkspaces, workspaceList } from '../apps/mnemo-mobile/src/data/workspaces';
 import { getBacklinks } from '../apps/mnemo-mobile/src/data/turso';
 import {
-  clearConnection, loadConnection, saveConnection, saveWorkspace, usingDeviceNotes,
+  clearConnection, configuredWorkspace, loadConnection, saveConnection, saveWorkspace, usingDeviceNotes,
 } from '../apps/mnemo-mobile/src/storage/connectionCredentials';
 
 const db = 'notes.example';
@@ -50,6 +50,21 @@ it('supports older databases but does not expose archived tenants after a failed
   execute.mockRejectedValueOnce(new Error('offline'));
   await expect(discoverWorkspaces(clientWith(execute), db)).rejects.toThrow('offline');
   expect(execute).toHaveBeenCalledTimes(3);
+});
+
+it('keeps an empty manual workspace across switches without reviving a hidden profile', async () => {
+  await saveConnection({ url: 'libsql://notes.example', token: 'test', tenantId: 'empty' });
+  await saveWorkspace('other');
+  await saveWorkspace(null);
+  const manual = await configuredWorkspace('other');
+  expect(manual).toBe('empty');
+  const execute = vi.fn().mockResolvedValue({ rows: [] });
+  const list = await discoverWorkspaces(clientWith(execute), db, manual);
+  expect(list).toContainEqual({ id: 'empty', name: 'empty' });
+  expect(workspaceList(JSON.stringify({ workspaces: list }), [], db, true)).toEqual(list);
+  execute.mockResolvedValueOnce({ rows: [{ value: JSON.stringify({ deletedWorkspaceIds: ['empty'] }) }] });
+  expect(await discoverWorkspaces(clientWith(execute), db, manual)).toEqual([{ id: 'default', name: 'Default' }]);
+  await clearConnection();
 });
 
 it('remembers device mode without losing the last remote selection or credentials', async () => {

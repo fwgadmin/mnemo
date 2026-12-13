@@ -1,5 +1,5 @@
 import type { Client } from '@libsql/client/web';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { InteractionManager } from 'react-native';
 import { createTursoClient } from '../data/turso';
 import { databaseKey, workspaceCacheKey } from '../data/workspaces';
@@ -7,7 +7,8 @@ import { useWorkspaces, type RemoteNotebook } from '../hooks/useWorkspaces';
 import { useNetworkOnline } from '../hooks/useNetworkOnline';
 import { runFlushOutbox } from '../sync/persist';
 import {
-  clearConnection, loadConnection, saveConnection, saveWorkspace, usingDeviceNotes, type StoredConnection,
+  clearConnection, configuredWorkspace, loadConnection, saveConnection, saveWorkspace, usingDeviceNotes,
+  type StoredConnection,
 } from '../storage/connectionCredentials';
 import { kvRemoveItem } from '../storage/asyncStorageSafe';
 
@@ -41,12 +42,19 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
   const isOnline = useNetworkOnline();
   const { workspaces, workspaceStatus, refreshWorkspaces } = useWorkspaces(remote, isOnline);
 
+  // Both tab pickers share this guard, including while a modal is being dismissed.
+  const switching = useRef(false);
   const switchWorkspace = useCallback(async (id: string | null) => {
-    if (!remote || (id !== null && !workspaces.some(row => row.id === id))) return;
-    await saveWorkspace(id);
-    setRemote(current => current === remote
-      ? { ...remote, tenantId: id ?? remote.tenantId, device: id === null }
-      : current);
+    if (switching.current || !remote || (id !== null && !workspaces.some(row => row.id === id))) return;
+    switching.current = true;
+    try {
+      await saveWorkspace(id);
+      setRemote(current => current?.client === remote.client
+        ? { ...current, tenantId: id ?? current.tenantId, device: id === null }
+        : current);
+    } finally {
+      switching.current = false;
+    }
   }, [remote, workspaces]);
 
   const refreshClient = useCallback(async () => {
@@ -58,7 +66,8 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
     }
     try {
       const c = createTursoClient(stored.url, stored.token);
-      setRemote({ client: c, database: databaseKey(stored.url), tenantId: stored.tenantId, device });
+      const manualId = await configuredWorkspace(stored.tenantId);
+      setRemote({ client: c, database: databaseKey(stored.url), tenantId: stored.tenantId, manualId, device });
     } catch (e) {
       setRemote(null);
       setLastError(e instanceof Error ? e.message : String(e));
@@ -72,7 +81,7 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
       args: [c.tenantId],
     });
     await saveConnection(c);
-    setRemote({ client: next, database: databaseKey(c.url), tenantId: c.tenantId, device: false });
+    setRemote({ client: next, database: databaseKey(c.url), tenantId: c.tenantId, manualId: c.tenantId, device: false });
     setLastError(null);
   }, []);
 

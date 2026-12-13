@@ -3,11 +3,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { discoverWorkspaces, workspaceCacheKey, workspaceList, type Workspace } from '../data/workspaces';
 import { kvGetItem, kvSetItem } from '../storage/asyncStorageSafe';
 
-export type RemoteNotebook = { client: Client; database: string; tenantId: string; device: boolean };
+export type RemoteNotebook = { client: Client; database: string; tenantId: string; manualId: string; device: boolean };
 
 export function useWorkspaces(remote: RemoteNotebook | null, online: boolean) {
   const client = remote?.client;
   const database = remote?.database;
+  const manualId = remote?.manualId;
   const [revision, setRevision] = useState(0);
   const [listing, setListing] = useState<{ client: Client; rows: Workspace[] }>();
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('ready');
@@ -28,7 +29,9 @@ export function useWorkspaces(remote: RemoteNotebook | null, online: boolean) {
         if (stale) return;
         if (cached) {
           try {
-            setListing({ client: current, rows: workspaceList(cached, [], database, true) });
+            if (JSON.parse(cached)?.manualId === manualId) {
+              setListing({ client: current, rows: workspaceList(cached, [], database, true) });
+            }
           } catch {
             // Replace malformed cache entries on the next successful read.
           }
@@ -39,18 +42,18 @@ export function useWorkspaces(remote: RemoteNotebook | null, online: boolean) {
         return;
       }
       try {
-        const rows = await discoverWorkspaces(current, database ?? '');
+        const rows = await discoverWorkspaces(current, database ?? '', manualId);
         if (stale) return;
         setListing({ client: current, rows });
         setStatus('ready');
-        if (database) void kvSetItem(cacheKey, JSON.stringify({ workspaces: rows }));
+        if (database) void kvSetItem(cacheKey, JSON.stringify({ workspaces: rows, manualId }));
       } catch {
         if (!stale) setStatus('error');
       }
     }
     void load(client);
     return () => { stale = true; };
-  }, [client, database, online, revision]);
+  }, [client, database, manualId, online, revision]);
 
   const rows = listing && listing.client === client ? listing.rows : null;
   const saved = remote?.tenantId;

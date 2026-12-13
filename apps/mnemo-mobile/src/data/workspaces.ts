@@ -61,12 +61,12 @@ export function workspaceList(raw: string | null, tenants: unknown[], database: 
   return Array.from(entries, ([id, name]) => ({ id, name })).filter(row => !hidden.has(row.id));
 }
 
-export async function discoverWorkspaces(client: Client, database: string): Promise<Workspace[]> {
+export async function discoverWorkspaces(client: Client, database: string, manualId?: string): Promise<Workspace[]> {
   const raw = await getAppKv(client, 'workspace_profiles').catch(error => {
     // A failed profile read must not resurrect archived workspaces from the notes table.
     if (/no such table:\s*app_kv/i.test(String(error))) return null;
     throw error;
   });
   const result = await client.execute('SELECT DISTINCT tenant_id FROM notes ORDER BY tenant_id');
-  return workspaceList(raw, result.rows.map(row => row['tenant_id']), database);
+  return workspaceList(raw, [manualId, ...result.rows.map(row => row['tenant_id'])], database);
 }
