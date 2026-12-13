@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#105c53">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Mnemo</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script defer src="markdown-it.min.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<main>
+<section id="home">
+<header><img src="icon-192.png" width="38" height="38" alt=""><strong>Mnemo</strong>
+<button id="import">Import</button><input type="file" id="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden multiple></header>
+<div class="row"><h1>Notes</h1><button id="create" class="primary">＋ New note</button></div>
+<input id="search" type="search" placeholder="Search titles and notes" aria-label="Search notes">
+<div id="list"></div>
+<details><summary>About this notebook</summary>
+<p>Notes stay in this browser, separate from the desktop and native apps. Clearing site data can erase them. Use Export in a note to save a Markdown copy.</p>
+<p>To use Mnemo offline, open it online once. On iPhone, use Share → Add to Home Screen. On Android, open the browser menu and choose Install app or Add to Home screen. Create notes in the installed app, since storage can differ between browsers and home screen apps.</p>
+<p id="offline"></p>
+</details>
+</section>
+<section id="editor" hidden>
+<header><button id="back">‹ Notes</button><span id="status" role="status"></span><button id="export">Export</button><button id="toggle" class="primary">Preview</button></header>
+<input id="title" placeholder="Untitled" aria-label="Note title" maxlength="300">
+<nav id="tools" aria-label="Markdown formatting">
+<button data-mark="**" aria-label="Bold"><b>B</b></button>
+<button data-mark="*" aria-label="Italic"><i>I</i></button>
+<button data-mark="## " aria-label="Heading">H2</button>
+<button data-mark="- " aria-label="List">• List</button>
+<button data-mark="- [ ] " aria-label="Checklist">☑</button>
+<button data-mark="code" aria-label="Code">&lt;/&gt;</button>
+</nav>
+<textarea id="body" aria-label="Note body" placeholder="Start writing…" autocapitalize="sentences"></textarea>
+<article id="preview" hidden></article>
+<button id="delete">Delete note</button>
+</section>
+<p id="warning" role="alert" hidden></p>
+</main>
+</body>
+</html>
