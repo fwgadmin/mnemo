@@ -10,7 +10,7 @@ export async function refreshOutgoingLinksForNote(
   tenantId: string,
 ): Promise<void> {
   const note = await getNote(client, noteId);
-  if (!note) return;
+  if (!note || note.tenantId !== tenantId) return;
 
   const list = await listNotes(client, tenantId);
   const index = list.map(n => ({ id: n.id, title: n.title, ref: n.ref }));

@@ -55,7 +55,7 @@ export async function loadNoteWithFallback(
   if (client && isOnline) {
     try {
       const remote = await getNote(client, noteId);
-      if (remote) {
+      if (remote?.tenantId === tenantId) {
         await saveNoteCache(remote);
         return remote;
       }
@@ -63,7 +63,8 @@ export async function loadNoteWithFallback(
       // fall through
     }
   }
-  return loadNoteCache(noteId);
+  const cached = await loadNoteCache(noteId);
+  return cached?.tenantId === tenantId ? cached : null;
 }
 
 export async function persistNoteUpdate(
@@ -91,13 +92,12 @@ export async function persistNoteUpdate(
 
   if (client && isOnline) {
     try {
-      const updated = await updateNote(client, input);
+      const updated = await updateNote(client, input, tenantId);
+      if (!updated) throw new Error('Note unavailable');
       await refreshOutgoingLinksForNote(client, merged.id, tenantId);
-      if (updated) {
-        await saveNoteCache(updated);
-        await mergeNoteIntoListCache(tenantId, updated);
-        return updated;
-      }
+      await saveNoteCache(updated);
+      await mergeNoteIntoListCache(tenantId, updated);
+      return updated;
     } catch {
       await enqueueUpdate(tenantId, input);
     }

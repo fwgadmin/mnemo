@@ -220,9 +220,9 @@ export async function createNote(client: Client, input: CreateNoteInput): Promis
   return note;
 }
 
-export async function updateNote(client: Client, input: UpdateNoteInput): Promise<Note | null> {
+export async function updateNote(client: Client, input: UpdateNoteInput, tenantId: string): Promise<Note | null> {
   const existing = await getNote(client, input.id);
-  if (!existing) return null;
+  if (!existing || existing.tenantId !== tenantId) return null;
 
   const now = new Date().toISOString();
   const title = input.title ?? existing.title;
@@ -231,8 +231,8 @@ export async function updateNote(client: Client, input: UpdateNoteInput): Promis
   const hideHeader = input.hideHeader !== undefined ? input.hideHeader : existing.hideHeader;
 
   await client.execute({
-    sql: `UPDATE notes SET title = ?, body = ?, tags = ?, updated_at = ?, hide_header = ? WHERE id = ?`,
-    args: [title, body, JSON.stringify(tags), now, hideHeader ? 1 : 0, input.id],
+    sql: `UPDATE notes SET title = ?, body = ?, tags = ?, updated_at = ?, hide_header = ? WHERE id = ? AND tenant_id = ?`,
+    args: [title, body, JSON.stringify(tags), now, hideHeader ? 1 : 0, input.id, tenantId],
   });
   await client.execute({
     sql: 'DELETE FROM note_tombstones WHERE id = ? AND deleted_at < ?',
@@ -254,6 +254,7 @@ export async function deleteNote(
     args: [id],
   });
   const row = existing.rows[0];
+  if (row && tenantId && row['tenant_id'] !== tenantId) throw new Error('Note unavailable');
   if (row && (row['updated_at'] as string) > deletedAt) return false;
   const tenant = (row?.['tenant_id'] as string | undefined) ?? tenantId;
   if (!tenant) return false;
