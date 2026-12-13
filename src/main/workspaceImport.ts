@@ -51,10 +51,11 @@ function walkMarkdownFiles(rootAbs: string, out: string[]): void {
 
 type ImportMaps = Record<string, Record<string, string>>;
 
-function loadMaps(mapPath: string, legacyRoot?: string): ImportMaps {
+function loadMaps(mapPath: string, pending: Set<string>, legacyRoot?: string): ImportMaps {
   try {
     const raw = fs.readFileSync(mapPath, 'utf-8');
-    const j = JSON.parse(raw) as { version?: number; roots?: ImportMaps; files?: Record<string, string> };
+    const j = JSON.parse(raw) as { version?: number; roots?: ImportMaps; pending?: string[]; files?: Record<string, string> };
+    if (Array.isArray(j.pending)) for (const root of j.pending) pending.add(root);
     if (j.version === 2 && j.roots && typeof j.roots === 'object') return j.roots;
     if (legacyRoot && j.files && typeof j.files === 'object') return { [path.resolve(legacyRoot)]: j.files };
   } catch {
@@ -63,9 +64,9 @@ function loadMaps(mapPath: string, legacyRoot?: string): ImportMaps {
   return {};
 }
 
-function saveMaps(mapPath: string, roots: ImportMaps): void {
+function saveMaps(mapPath: string, roots: ImportMaps, pending: Set<string>): void {
   fs.mkdirSync(path.dirname(mapPath), { recursive: true });
-  fs.writeFileSync(mapPath, JSON.stringify({ version: 2, roots }, null, 2), 'utf-8');
+  fs.writeFileSync(mapPath, JSON.stringify({ version: 2, roots, pending: [...pending] }, null, 2), 'utf-8');
 }
 
 /**
@@ -90,7 +91,8 @@ export async function syncWorkspaceFolder(
   filesAbs.sort((a, b) => a.localeCompare(b));
 
   // Relative paths only identify notes within their original folder.
-  const roots = loadMaps(mapPath, previousRoot);
+  const pending = new Set<string>();
+  const roots = loadMaps(mapPath, pending, previousRoot);
   const map = roots[rootResolved] ??= {};
   let imported = 0;
   let updated = 0;
@@ -142,11 +144,15 @@ export async function syncWorkspaceFolder(
     }
   }
 
-  saveMaps(mapPath, roots);
-  if (touchedIds.length > 0) {
+  const retry = pending.has(rootResolved);
+  if (touchedIds.length) pending.add(rootResolved);
+  saveMaps(mapPath, roots, pending);
+  if (pending.has(rootResolved)) {
     // A previously unresolved link in an unchanged file can now have a target.
-    const refresh = imported || titlesChanged ? Object.values(map) : touchedIds;
+    const refresh = retry || imported || titlesChanged ? Object.values(map) : touchedIds;
     await refreshOutgoingLinksAfterBodyWrites(store, refresh, tenant);
+    pending.delete(rootResolved);
+    saveMaps(mapPath, roots, pending);
   }
   return { imported, updated };
 }
