@@ -11,37 +11,43 @@ interface MdNode {
   data?: { hName?: string };
 }
 
-const HIGHLIGHT = /==(?=[^\s=])([^\n]*?[^\s=])==/g;
-
-function splitText(value: string): MdNode[] | null {
-  HIGHLIGHT.lastIndex = 0;
-  if (!HIGHLIGHT.test(value)) return null;
-  HIGHLIGHT.lastIndex = 0;
-  const out: MdNode[] = [];
-  let last = 0;
-  for (const m of value.matchAll(HIGHLIGHT)) {
-    if (m.index! > last) out.push({ type: 'text', value: value.slice(last, m.index) });
-    out.push({ type: 'highlight', data: { hName: 'mark' }, children: [{ type: 'text', value: m[1]! }] });
-    last = m.index! + m[0].length;
-  }
-  if (last < value.length) out.push({ type: 'text', value: value.slice(last) });
-  return out;
-}
-
+// Delimiters can surround other inline nodes, e.g. a highlighted bold phrase.
+// Only scan text nodes so code and link destinations remain literal.
 function walk(node: MdNode): void {
   if (!node.children) return;
   const next: MdNode[] = [];
+  let open = -1;
   for (const child of node.children) {
-    if (child.type === 'text' && child.value) {
-      const parts = splitText(child.value);
-      if (parts) {
-        next.push(...parts);
+    if (child.type !== 'text' || !child.value) {
+      walk(child);
+      if (child.type === 'break' || child.value?.includes('\n')) open = -1;
+      next.push(child);
+      continue;
+    }
+    const value = child.value;
+    let last = 0;
+    for (const match of value.matchAll(/(?<!=)==(?!=)|\n/g)) {
+      const i = match.index;
+      if (match[0] === '\n') {
+        open = -1;
         continue;
       }
-    } else if (child.type !== 'code' && child.type !== 'inlineCode') {
-      walk(child);
+      const canClose = open >= 0 && (i > 0 ? !/\s/.test(value[i - 1]!) : next.length > open + 1);
+      const canOpen = i + 2 < value.length ? !/\s/.test(value[i + 2]!) : true;
+      if (!canClose && !canOpen) continue;
+      if (last < i) next.push({ type: 'text', value: value.slice(last, i) });
+      if (canClose) {
+        const children = next.splice(open + 1);
+        next[open] = { type: 'highlight', data: { hName: 'mark' }, children };
+        open = -1;
+      } else {
+        open = next.length;
+        next.push({ type: 'text', value: '==' });
+      }
+      last = i + 2;
     }
-    next.push(child);
+    if (!last) next.push(child);
+    else if (last < value.length) next.push({ type: 'text', value: value.slice(last) });
   }
   node.children = next;
 }

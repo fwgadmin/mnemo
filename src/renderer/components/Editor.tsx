@@ -34,7 +34,6 @@ import {
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { mnemoEditorTheme, mnemoSyntaxHighlighting } from '../editor/mnemoCodeMirror';
 import { normalizeLineSeparators } from '../editor/lineSeparators';
-import { formatMarkdown } from '../editor/formatMarkdown';
 import {
   createFenceWikiCompletionSource,
   mnemoBaseAutocompletionExtensions,
@@ -47,7 +46,7 @@ import MarkdownNoteBody from './MarkdownNoteBody';
 import { isEmbeddableFileType, markdownForMediaFiles } from '../editor/mediaMarkdown';
 import { livePreview, markdownHighlight } from '../editor/livePreview';
 import { formatKeymap, formatToolbar } from '../editor/formatToolbar';
-import { inlineCommand } from '../editor/formatting';
+import { inlineCommand, linkCommand } from '../editor/formatting';
 import { parseAttachmentUrl } from '../../shared/attachments';
 import { htmlToMarkdown, isBlockMarkdown, shouldConvertHtmlPaste, writeRichMarkdownToClipboard } from '../editor/richClipboard';
 
@@ -105,14 +104,6 @@ function IconMarkdownSource() {
       <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
     </svg>
   );
-}
-
-function insertMarkdownLink(view: EditorView): boolean {
-  const sel = view.state.selection.main;
-  const text = view.state.sliceDoc(sel.from, sel.to);
-  const insert = text ? `[${text}](url)` : `[text](url)`;
-  view.dispatch({ changes: { from: sel.from, to: sel.to, insert } });
-  return true;
 }
 
 function insertMarkdownTable(view: EditorView): boolean {
@@ -208,11 +199,17 @@ function editorCopy(view: EditorView): void {
   void writeRichMarkdownToClipboard(text);
 }
 
-function editorCut(view: EditorView): void {
+async function editorCut(view: EditorView): Promise<void> {
   const sel = view.state.selection.main;
+  if (sel.empty) return;
+  const doc = view.state.doc;
   const text = view.state.sliceDoc(sel.from, sel.to);
-  void writeRichMarkdownToClipboard(text);
-  view.dispatch({ changes: { from: sel.from, to: sel.to, insert: '' } });
+  if (!await writeRichMarkdownToClipboard(text)) {
+    window.alert('Could not copy to the clipboard. Your text was left in place.');
+    return;
+  }
+  if (!view.dom.isConnected || view.state.doc !== doc || !view.state.selection.main.eq(sel)) return;
+  view.dispatch({ changes: { from: sel.from, to: sel.to }, userEvent: 'delete.cut' });
 }
 
 /** True when the selection starts inside a fenced/indented code block (paste stays literal there). */
@@ -418,26 +415,24 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const getWikiTitlesRef = useRef(getWikiTitles);
   getWikiTitlesRef.current = getWikiTitles;
 
-  useEffect(() => {
-    setPreviewLiveBody(normalizeLineSeparators(note.body));
-  }, [note.id, note.body]);
-
   const saveNow = useCallback(async () => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = null;
     const title = titleValueRef.current;
     const body = viewRef.current?.state.doc.toString() ?? note.body;
     const saved = await onUpdateRef.current(noteIdRef.current, title, body);
-    if (saved) {
+    if (saved && noteIdRef.current === note.id) {
       syncedTitleRef.current = title;
       syncedBodyRef.current = normalizeLineSeparators(body);
     }
     return saved;
-  }, [note.body]);
+  }, [note.id, note.body]);
 
+  const lastSaveSignal = useRef(saveSignal);
   useEffect(() => {
-    if (saveSignal === undefined || saveSignal === 0) return;
-    saveNow();
+    if (lastSaveSignal.current === saveSignal) return;
+    lastSaveSignal.current = saveSignal;
+    if (saveSignal) void saveNow();
   }, [saveSignal, saveNow]);
 
   const debouncedSave = useCallback((title: string, body: string) => {
@@ -474,14 +469,20 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       formatDocument: async () => {
         const v = viewRef.current;
         if (!v) return;
-        const doc = v.state.doc.toString();
+        const { doc, selection } = v.state;
         try {
-          const formatted = await formatMarkdown(doc);
-          if (formatted === doc) return;
-          v.dispatch({ changes: { from: 0, to: doc.length, insert: formatted } });
-          saveNow();
+          const { formatMarkdown } = await import('../editor/formatMarkdown');
+          const { formatted, cursorOffset } = await formatMarkdown(doc.toString(), selection.main.head);
+          if (v !== viewRef.current || v.state.doc !== doc || formatted === doc.toString()) return;
+          v.dispatch({
+            changes: { from: 0, to: doc.length, insert: formatted },
+            selection: { anchor: Math.max(0, Math.min(cursorOffset, formatted.length)) },
+            userEvent: 'input.format',
+            scrollIntoView: true,
+          });
+          await saveNow();
         } catch (e) {
-          console.error('Format markdown failed', e);
+          if (v === viewRef.current) window.alert(e instanceof Error ? e.message : 'Could not format Markdown.');
         }
       },
       getBody: () => viewRef.current?.state.doc.toString() ?? '',
@@ -568,16 +569,13 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       if (update.docChanged && !applyingServerRef.current) {
         onDirtyRef.current?.(noteIdRef.current);
         debouncedSave(titleValueRef.current, update.state.doc.toString());
-        const cb = onEditorLiveBodyRef.current;
-        if (cb) {
-          if (previewThrottleRef.current) clearTimeout(previewThrottleRef.current);
-          previewThrottleRef.current = setTimeout(() => {
-            previewThrottleRef.current = null;
-            const doc = update.state.doc.toString();
-            cb(doc);
-            setPreviewLiveBody(doc);
-          }, 120);
-        }
+        if (previewThrottleRef.current) clearTimeout(previewThrottleRef.current);
+        previewThrottleRef.current = setTimeout(() => {
+          previewThrottleRef.current = null;
+          const doc = update.state.doc.toString();
+          onEditorLiveBodyRef.current?.(doc);
+          setPreviewLiveBody(doc);
+        }, 120);
       }
     });
 
@@ -679,7 +677,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
                 return true;
               },
             },
-            { key: 'Mod-k', run: insertMarkdownLink },
+            { key: 'Mod-k', run: linkCommand },
             { key: 'Mod-Shift-t', run: insertMarkdownTable },
             { key: 'Mod-Shift-i', run: chooseMediaFiles },
           ]),
@@ -704,6 +702,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     });
 
     viewRef.current = new EditorView({ state, parent: containerRef.current });
+    setPreviewLiveBody(state.doc.toString());
     syncedBodyRef.current = normalizeLineSeparators(note.body);
     onEditorLiveBodyRef.current?.(normalizeLineSeparators(note.body));
 
@@ -717,6 +716,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       if (previewThrottleRef.current) clearTimeout(previewThrottleRef.current);
       viewRef.current?.destroy();
+      viewRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id]);
@@ -770,6 +770,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       return;
     }
     if (doc === normalizeLineSeparators(syncedBodyRef.current)) {
+      if (previewThrottleRef.current) clearTimeout(previewThrottleRef.current);
       applyingServerRef.current = true;
       v.dispatch({
         changes: { from: 0, to: v.state.doc.length, insert: server },
@@ -777,6 +778,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       applyingServerRef.current = false;
       syncedBodyRef.current = server;
       onEditorLiveBodyRef.current?.(server);
+      setPreviewLiveBody(server);
     }
   }, [note.id, note.body, note.modified]);
 
@@ -909,6 +911,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   };
 
   const toggleBodyMode = useCallback(() => {
+    if (viewRef.current) setPreviewLiveBody(viewRef.current.state.doc.toString());
     setBodyMode(prev => {
       const next = prev === 'edit' ? 'preview' : 'edit';
       saveNoteBodyMode(next);
@@ -996,7 +999,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
               body={previewLiveBody}
               onBodyChange={(body) => {
                 const v = viewRef.current;
-                if (!v) return;
+                if (!v || v.state.doc.toString() !== previewLiveBody) return;
                 // The doc change runs the normal debounced autosave (per-note save queue), so rapid
                 // slider moves coalesce into one ordered save instead of one save per event.
                 v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: body } });
@@ -1140,7 +1143,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
               type="button"
               role="menuitem"
               className="w-full px-3 py-1.5 text-left hover:bg-mnemo-hover"
-              onClick={() => runWithView(v => void insertMarkdownLink(v))}
+              onClick={() => runWithView(v => void linkCommand(v))}
             >
               Link…
             </button>

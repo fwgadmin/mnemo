@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
+import { EditorView } from '@codemirror/view';
 import Sidebar from './components/Sidebar';
 import Editor, { type EditorHandle } from './components/Editor';
 import MarkdownPreviewPanel from './components/MarkdownPreviewPanel';
@@ -1162,7 +1163,7 @@ export default function App() {
         // With text selected in the note editor, or in a spreadsheet grid, Ctrl/⌘+B is Bold; otherwise toggle the sidebar.
         const target = e.target as HTMLElement | null;
         const inEditorSelection =
-          (!!target?.closest('.cm-editor') && (window.getSelection()?.toString().length ?? 0) > 0) ||
+          (inCodeMirror && !!target && EditorView.findFromDOM(target)?.state.selection.main.empty === false) ||
           !!target?.closest('[data-sheet-grid]');
         if (!inEditorSelection) {
           e.preventDefault();

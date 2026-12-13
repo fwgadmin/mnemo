@@ -17,7 +17,7 @@ import { MAX_ATTACHMENT_BYTES, parseAttachmentUrl } from '../../shared/attachmen
 export const MNEMO_CLIPBOARD_ATTR = 'data-mnemo-clipboard';
 
 /** Tags that indicate the HTML carries document structure worth converting (vs. syntax-highlighted code). */
-const STRUCTURAL_TAG = /<(?:p|h[1-6]|ul|ol|li|table|blockquote|strong|b|em|i|a\s|img|hr|del|s|strike|u|mark)\b/i;
+const STRUCTURAL_TAG = /<(?:p|h[1-6]|ul|ol|li|table|blockquote|strong|b|em|i|a|img|hr|del|s|strike|u|mark|pre|code)\b/i;
 
 /** Clipboard types written by code editors; their HTML is colouring only, so plain text is correct. */
 const CODE_EDITOR_TYPES = ['vscode-editor-data', 'application/x-vnd.jetbrains', 'text/x-moz-url-priv'];
@@ -56,7 +56,8 @@ function turndownService(): TurndownService {
       const parent = node.parentNode as HTMLElement | null;
       let prefix = `${options.bulletListMarker} `;
       if (parent?.nodeName === 'OL') {
-        const start = Number(parent.getAttribute('start') ?? '1') || 1;
+        const raw = parent.getAttribute('start') ?? '';
+        const start = /^\d{1,9}$/.test(raw) ? Number(raw) : 1;
         prefix = `${start + Array.prototype.indexOf.call(parent.children, node)}. `;
       }
       const body = content
@@ -99,7 +100,6 @@ export function htmlToMarkdown(html: string): string {
   return turndownService()
     .turndown(cleaned)
     .replace(/ /g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -229,8 +229,8 @@ export async function copyImageToClipboard(src: string, fallbackText?: string): 
 }
 
 /** Write Markdown as text/plain and its rendered HTML as text/html (images inlined for other apps). */
-export async function writeRichMarkdownToClipboard(markdown: string): Promise<void> {
-  if (!markdown) return;
+export async function writeRichMarkdownToClipboard(markdown: string): Promise<boolean> {
+  if (!markdown) return false;
   try {
     if (!navigator.clipboard.write || typeof ClipboardItem === 'undefined') throw new Error('unsupported');
     const html = await markdownToClipboardHtml(markdown, { inlineAsset: inlineAttachmentImage });
@@ -241,8 +241,13 @@ export async function writeRichMarkdownToClipboard(markdown: string): Promise<vo
       }),
     ]);
   } catch {
-    await navigator.clipboard.writeText(markdown).catch(() => {});
+    try {
+      await navigator.clipboard.writeText(markdown);
+    } catch {
+      return false;
+    }
   }
+  return true;
 }
 
 /** True when converted Markdown contains block structure (headings, lists, tables, multiple paragraphs). */

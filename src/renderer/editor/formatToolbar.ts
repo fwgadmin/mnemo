@@ -94,6 +94,8 @@ const toolbarTheme = EditorView.baseTheme({
   },
   '.cm-format-toolbar': {
     display: 'flex',
+    flexWrap: 'wrap',
+    maxWidth: 'calc(100vw - 24px)',
     alignItems: 'center',
     gap: '1px',
     padding: '3px',
@@ -143,7 +145,8 @@ export function formatToolbar(): Extension {
 /** Formatting shortcuts (always on). Mod-k (link) is bound by the editor already. */
 export const formatKeymap: Extension = Prec.high(
   keymap.of([
-    { key: 'Mod-b', run: inlineCommand('bold') },
+    // With no selection the app uses this shortcut for the sidebar.
+    { key: 'Mod-b', run: view => !view.state.selection.main.empty && inlineCommand('bold')(view) },
     { key: 'Mod-i', run: inlineCommand('italic') },
     { key: 'Mod-Shift-x', run: inlineCommand('strike') },
     { key: 'Mod-Alt-h', run: inlineCommand('highlight') },

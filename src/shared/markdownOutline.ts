@@ -1,10 +1,27 @@
-/** ATX headings only (matches editor / preview outline). */
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkGfm from 'remark-gfm';
+
+const parser = unified().use(remarkParse).use(remarkGfm);
+
+interface OutlineNode {
+  type: string;
+  value?: string;
+  alt?: string | null;
+  children?: OutlineNode[];
+}
+
+function label(node: OutlineNode): string {
+  return node.value ?? node.alt ?? node.children?.map(label).join('') ?? '';
+}
+
+/** Use the preview grammar so fenced examples never become navigation targets. */
 export function extractMarkdownHeadings(body: string): { level: number; text: string; line: number }[] {
-  const lines = body.split('\n');
   const out: { level: number; text: string; line: number }[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const m = /^(#{1,6})\s+(.+)$/.exec(lines[i].trimEnd());
-    if (m) out.push({ level: m[1].length, text: m[2].trim(), line: i + 1 });
+  for (const node of parser.parse(body).children) {
+    if (node.type !== 'heading' || !node.position) continue;
+    const text = label(node).replace(/\s+/g, ' ').trim();
+    if (text) out.push({ level: node.depth, text, line: node.position.start.line });
   }
   return out;
 }

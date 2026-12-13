@@ -57,6 +57,13 @@ describe('==highlight== syntax', () => {
 });
 
 describe('live preview decorations', () => {
+  it('renders emphasis inside link labels and never hides line breaks in links or images', () => {
+    const md = '[**link**](https://example.com)\n\n[more](\nhttps://x.test)\n\n![a\nb](data:image/png;base64,AA==)\n\nend';
+    const replaced = hidden(md, md.length);
+    expect(replaced.filter(s => s === '**')).toHaveLength(2);
+    expect(replaced.some(s => s.includes('\n'))).toBe(false);
+  });
+
   const doc = '# Title\n\nSome **bold** and ==hot== with [a link](https://example.com).\n';
   const away = doc.length; // cursor on the trailing empty line
 
@@ -104,6 +111,13 @@ describe('live preview decorations', () => {
 });
 
 describe('highlight rendering', () => {
+  it('preserves nested formatting inside highlights without consuming later paragraphs', async () => {
+    const html = await markdownToClipboardHtml('==**bold** and *italic*== then ==x==\n\n===plain===\n\n==open\nend==');
+    expect(html).toContain('<mark><strong>bold</strong> and <em>italic</em></mark> then <mark>x</mark>');
+    expect(html).toContain('===plain===');
+    expect(html).toContain('==open\nend==');
+  });
+
   it('renders ==text== as <mark> in clipboard HTML but not inside code', async () => {
     const html = await markdownToClipboardHtml('a ==hot== b `==x==`');
     expect(html).toContain('<mark>hot</mark>');
