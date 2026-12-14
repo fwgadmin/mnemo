@@ -21,7 +21,8 @@ export async function legacyDrafts(): Promise<{ copies: Note[]; deletes: number 
     const id = 'legacy-' + JSON.stringify([item.tenantId, input.id]);
     const prior = copies.get(id);
     copies.set(id, {
-      id, ref: 0, tenantId: 'default', links: [], hideHeader: false,
+      id, ref: 0, tenantId: 'default', links: [],
+      hideHeader: input.hideHeader ?? prior?.hideHeader ?? false,
       created: prior?.created ?? item.at, modified: item.at,
       title: input.title ?? prior?.title ?? 'Recovered note',
       body: input.body ?? prior?.body ?? '',

@@ -22,6 +22,18 @@ vi.mock('../apps/mnemo-mobile/node_modules/expo-sqlite', async () => {
 vi.mock('../apps/mnemo-mobile/src/storage/asyncStorageSafe', () => ({}));
 vi.mock('../apps/mnemo-mobile/src/data/turso', () => ({}));
 
+it('keeps local edits to recovered drafts if recovery runs twice', async () => {
+  const note = {
+    id: 'legacy-draft', ref: 0, title: 'Draft', body: 'old', tenantId: 'default',
+    created: '2026-12-01', modified: '2026-12-02', tags: ['Work'], links: [], hideHeader: true,
+  };
+  await device.recover(note);
+  await device.update({ ...note, body: 'edited on phone' });
+  await device.recover(note);
+  expect(await device.read(note.id)).toMatchObject({ body: 'edited on phone', hideHeader: true });
+  await device.remove(note.id);
+});
+
 it('persists device notes and links without ever writing to the sync cache or outbox', async () => {
   const { note: one } = await persistNoteCreate(null, 'default', false, { initialTitle: 'Alpha' });
   const { note: two } = await persistNoteCreate(null, 'default', true);

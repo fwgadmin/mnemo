@@ -72,7 +72,7 @@ it('isolates delayed writes and category preferences across connections', async 
 
 it('preserves old drafts locally and never guesses where to upload v1 changes', async () => {
   const original = JSON.stringify([
-    { v: 1, kind: 'create', tenantId: t, input: { id: 'x', title: 'Original', body: '' }, at: 'yesterday' },
+    { v: 1, kind: 'create', tenantId: t, input: { id: 'x', title: 'Original', body: '', hideHeader: true }, at: 'yesterday' },
     { v: 1, kind: 'update', tenantId: t, input: { id: 'x', body: 'unsent' }, at: 'today' },
     { v: 1, kind: 'delete', tenantId: t, id: 'y', at: 'today' },
   ]);
@@ -84,7 +84,7 @@ it('preserves old drafts locally and never guesses where to upload v1 changes', 
     expect(await loadNoteWithFallback(c, t, false, 'x')).toBeNull();
     expect(await loadNoteListCache(c, t)).toBeNull();
   }
-  expect(await legacyDrafts()).toMatchObject({ copies: [{ title: 'Original', body: 'unsent' }], deletes: 1 });
+  expect(await legacyDrafts()).toMatchObject({ copies: [{ title: 'Original', body: 'unsent', hideHeader: true }], deletes: 1 });
   expect(store.get('mnemo_v1_outbox')).toBe(original);
   expect(db.deleteNote).not.toHaveBeenCalled();
 });
