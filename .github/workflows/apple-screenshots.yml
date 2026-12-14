@@ -23,7 +23,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mnemo-mobile/package-lock.json
       - run: npm ci --no-audit && npm run typecheck
-      - name: Build simulator with fictional notes and timed navigation
+      - name: Build simulator with fictional notes and capture navigation
         run: |
           node ../../scripts/apple-screenshots.cjs
           npx expo prebuild --platform ios --no-install
@@ -40,13 +40,12 @@ jobs:
             xcrun simctl ui "$device" appearance light
             xcrun simctl status_bar "$device" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
             xcrun simctl install "$device" "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Mnemo.app"
-            xcrun simctl launch "$device" com.ferrowood.mnemo.mobile
-            sleep 10
-            xcrun simctl io "$device" screenshot "captures/$kind-1-notes.png"
-            sleep 14
-            xcrun simctl io "$device" screenshot "captures/$kind-2-categories.png"
-            sleep 16
-            xcrun simctl io "$device" screenshot "captures/$kind-3-preview.png"
+            for screen in 1-notes 2-categories 3-preview; do
+              xcrun simctl launch --terminate-running-process "$device" com.ferrowood.mnemo.mobile
+              sleep 12
+              xcrun simctl io "$device" screenshot "captures/$kind-$screen.png"
+            done
+            test "$(shasum captures/$kind-*.png | cut -d ' ' -f 1 | sort -u | wc -l)" -eq 3
             xcrun simctl spawn "$device" launchctl list | grep com.ferrowood.mnemo.mobile
             xcrun simctl shutdown "$device"
           done

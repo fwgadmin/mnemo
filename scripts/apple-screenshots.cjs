@@ -35,7 +35,14 @@ import { useMobileNav } from './MobileNavContext';
 export function MainTabsScreen() {
   const { navigate } = useMobileNav();
   useEffect(() => {
-    setTimeout(() => setTab('categories'), 16000);
-    setTimeout(() => navigate('NoteDetail', { noteId: 'demo-0' }), 31000);
+    // simctl can spend longer capturing a screen than a timer allows.
+    // Advance exactly once per app launch on a fresh simulator.
+    void (async () => {
+      const storage = require('@react-native-async-storage/async-storage').default;
+      const step = Number(await storage.getItem('capture_step')) || 0;
+      await storage.setItem('capture_step', String(step + 1));
+      if (step === 1) setTab('categories');
+      if (step === 2) navigate('NoteDetail', { noteId: 'demo-0' });
+    })();
   }, []);`);
 inject('src/screens/NoteDetailScreen.tsx', "useState<'edit' | 'preview'>('edit')", "useState<'edit' | 'preview'>('preview')");
