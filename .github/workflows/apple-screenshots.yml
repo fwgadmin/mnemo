@@ -1,6 +1,11 @@
 name: Apple store screenshots
 on:
   workflow_dispatch:
+    inputs:
+      clean_launch:
+        description: Check first launch and restart without injecting sample notes
+        type: boolean
+        default: false
   push:
     branches: [mobile/apple-release]
     paths: ['.github/workflows/apple-screenshots.yml', 'scripts/apple-screenshots.cjs']
@@ -23,16 +28,22 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mnemo-mobile/package-lock.json
       - run: npm ci --no-audit && npm run typecheck
-      - name: Build simulator with fictional notes and capture navigation
+      - name: Prepare fictional notes for store screenshots
+        if: ${{ !inputs.clean_launch }}
+        run: node ../../scripts/apple-screenshots.cjs
+      - name: Build release for simulator
         run: |
-          node ../../scripts/apple-screenshots.cjs
           npx expo prebuild --platform ios --no-install
           cd ios
           pod install > "$RUNNER_TEMP/pod.log" 2>&1 || { tail -80 "$RUNNER_TEMP/pod.log"; exit 1; }
           NODE_ENV=production xcodebuild -quiet -workspace Mnemo.xcworkspace -scheme Mnemo -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES > "$RUNNER_TEMP/xcode.log" 2>&1 || { tail -80 "$RUNNER_TEMP/xcode.log"; exit 1; }
       - name: Capture iPhone and iPad
+        env:
+          CLEAN_LAUNCH: ${{ inputs.clean_launch }}
         run: |
           mkdir captures
+          screens=(1-notes 2-categories 3-preview)
+          if [[ "$CLEAN_LAUNCH" == true ]]; then screens=(first-open restart); fi
           xcrun simctl list devices available
           for kind in iPhone iPad; do
             device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith(sys.argv[1]) and ("Pro Max" in d["name"] if sys.argv[1]=="iPhone" else "13-inch" in d["name"])))' "$kind")
@@ -40,13 +51,16 @@ jobs:
             xcrun simctl ui "$device" appearance light
             xcrun simctl status_bar "$device" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
             xcrun simctl install "$device" "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Mnemo.app"
-            for screen in 1-notes 2-categories 3-preview; do
-              xcrun simctl launch --terminate-running-process "$device" com.ferrowood.mnemo.mobile
+            for screen in "${screens[@]}"; do
+              launch=$(xcrun simctl launch --terminate-running-process "$device" com.ferrowood.mnemo.mobile)
+              echo "$launch"
               sleep 12
               xcrun simctl io "$device" screenshot "captures/$kind-$screen.png"
+              xcrun simctl spawn "$device" launchctl list | awk -v pid="${launch##* }" '$1 == pid && /com[.]ferrowood[.]mnemo[.]mobile/ { alive=1 } END { exit !alive }'
             done
-            test "$(shasum captures/$kind-*.png | cut -d ' ' -f 1 | sort -u | wc -l)" -eq 3
-            xcrun simctl spawn "$device" launchctl list | grep com.ferrowood.mnemo.mobile
+            if [[ "$CLEAN_LAUNCH" != true ]]; then
+              test "$(shasum captures/$kind-*.png | cut -d ' ' -f 1 | sort -u | wc -l)" -eq 3
+            fi
             xcrun simctl shutdown "$device"
           done
       - uses: actions/upload-artifact@v4
