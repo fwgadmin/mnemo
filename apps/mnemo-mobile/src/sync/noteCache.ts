@@ -1,23 +1,14 @@
 import type { Note, NoteListItem } from '../types';
 import { kvGetItem, kvRemoveItem, kvSetItem } from '../storage/asyncStorageSafe';
 import { parseStoredTags } from '../lib/noteTags';
+import { storageKey, type DatabaseClient as Client } from '../data/database';
 
-const PREFIX = 'mnemo_v1_';
-
-function listKey(tenantId: string): string {
-  return `${PREFIX}list_${tenantId}`;
+export async function saveNoteListCache(client: Client, tenantId: string, items: NoteListItem[]): Promise<void> {
+  await kvSetItem(storageKey(client, 'list', tenantId), JSON.stringify(items));
 }
 
-function noteKey(id: string): string {
-  return `${PREFIX}note_${id}`;
-}
-
-export async function saveNoteListCache(tenantId: string, items: NoteListItem[]): Promise<void> {
-  await kvSetItem(listKey(tenantId), JSON.stringify(items));
-}
-
-export async function loadNoteListCache(tenantId: string): Promise<NoteListItem[] | null> {
-  const raw = await kvGetItem(listKey(tenantId));
+export async function loadNoteListCache(client: Client, tenantId: string): Promise<NoteListItem[] | null> {
+  const raw = await kvGetItem(storageKey(client, 'list', tenantId));
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -37,12 +28,12 @@ export async function loadNoteListCache(tenantId: string): Promise<NoteListItem[
   }
 }
 
-export async function saveNoteCache(note: Note): Promise<void> {
-  await kvSetItem(noteKey(note.id), JSON.stringify(note));
+export async function saveNoteCache(client: Client, note: Note): Promise<void> {
+  await kvSetItem(storageKey(client, 'note', note.tenantId, note.id), JSON.stringify(note));
 }
 
-export async function loadNoteCache(id: string): Promise<Note | null> {
-  const raw = await kvGetItem(noteKey(id));
+export async function loadNoteCache(client: Client, tenantId: string, id: string): Promise<Note | null> {
+  const raw = await kvGetItem(storageKey(client, 'note', tenantId, id));
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Note;
@@ -52,8 +43,8 @@ export async function loadNoteCache(id: string): Promise<Note | null> {
   }
 }
 
-export async function removeNoteCache(id: string): Promise<void> {
-  await kvRemoveItem(noteKey(id));
+export async function removeNoteCache(client: Client, tenantId: string, id: string): Promise<void> {
+  await kvRemoveItem(storageKey(client, 'note', tenantId, id));
 }
 
 function listItemFromNote(n: Note): NoteListItem {
@@ -70,20 +61,20 @@ function listItemFromNote(n: Note): NoteListItem {
 }
 
 /** Upsert into cached list and sort by modified desc. */
-export async function mergeNoteIntoListCache(tenantId: string, n: Note): Promise<void> {
-  const list = (await loadNoteListCache(tenantId)) ?? [];
+export async function mergeNoteIntoListCache(client: Client, tenantId: string, n: Note): Promise<void> {
+  const list = (await loadNoteListCache(client, tenantId)) ?? [];
   const item = listItemFromNote(n);
   const idx = list.findIndex(x => x.id === n.id);
   if (idx >= 0) list[idx] = item;
   else list.unshift(item);
   list.sort((a, b) => (a.modified < b.modified ? 1 : -1));
-  await saveNoteListCache(tenantId, list);
+  await saveNoteListCache(client, tenantId, list);
 }
 
-export async function removeNoteFromListCache(tenantId: string, id: string): Promise<void> {
-  const list = (await loadNoteListCache(tenantId)) ?? [];
+export async function removeNoteFromListCache(client: Client, tenantId: string, id: string): Promise<void> {
+  const list = (await loadNoteListCache(client, tenantId)) ?? [];
   await saveNoteListCache(
-    tenantId,
+    client, tenantId,
     list.filter(x => x.id !== id),
   );
 }

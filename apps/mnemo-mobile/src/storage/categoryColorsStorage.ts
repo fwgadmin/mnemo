@@ -13,9 +13,9 @@ function sanitize(raw: unknown): Record<string, string> {
   return out;
 }
 
-export async function loadCategoryColorsFromStorage(): Promise<Record<string, string>> {
+export async function loadCategoryColorsFromStorage(scope: string): Promise<Record<string, string>> {
   try {
-    const raw = await kvGetItem(KEY);
+    const raw = await kvGetItem(KEY + ':' + scope);
     if (!raw) return {};
     return sanitize(JSON.parse(raw) as unknown);
   } catch {
@@ -23,6 +23,6 @@ export async function loadCategoryColorsFromStorage(): Promise<Record<string, st
   }
 }
 
-export async function saveCategoryColorsToStorage(colors: Record<string, string>): Promise<void> {
-  await kvSetItem(KEY, JSON.stringify(colors));
+export async function saveCategoryColorsToStorage(scope: string, colors: Record<string, string>): Promise<void> {
+  await kvSetItem(KEY + ':' + scope, JSON.stringify(colors));
 }

@@ -33,17 +33,17 @@ function sanitizeColors(raw: unknown): Record<string, string> {
 
 export function CategoryColorsProvider({ children }: { children: React.ReactNode }) {
   const theme = useAppTheme();
-  const { client, bootstrapping } = useConnection();
+  const { client, bootstrapping, workspaceKey } = useConnection();
   const [explicit, setExplicit] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     void (async () => {
-      const local = await loadCategoryColorsFromStorage();
+      const local = await loadCategoryColorsFromStorage(workspaceKey);
       setExplicit(local);
       setReady(true);
     })();
-  }, []);
+  }, [workspaceKey]);
 
   useEffect(() => {
     if (!client || bootstrapping) return;
@@ -56,14 +56,14 @@ export function CategoryColorsProvider({ children }: { children: React.ReactNode
         if (Object.keys(merged).length === 0) return;
         setExplicit(prev => {
           const next = { ...prev, ...merged };
-          void saveCategoryColorsToStorage(next);
+          void saveCategoryColorsToStorage(workspaceKey, next);
           return next;
         });
       } catch {
         /* ignore */
       }
     })();
-  }, [client, bootstrapping]);
+  }, [client, bootstrapping, workspaceKey]);
 
   const effective = useMemo(() => buildEffectiveCategoryColors(explicit, theme), [explicit, theme]);
 
@@ -79,7 +79,7 @@ export function CategoryColorsProvider({ children }: { children: React.ReactNode
         const next = { ...prev };
         if (hex === null) delete next[key];
         else next[key] = hex;
-        void saveCategoryColorsToStorage(next);
+        void saveCategoryColorsToStorage(workspaceKey, next);
         return next;
       });
 
@@ -103,7 +103,7 @@ export function CategoryColorsProvider({ children }: { children: React.ReactNode
         /* ignore — local storage still updated */
       }
     },
-    [client],
+    [client, workspaceKey],
   );
 
   const value = useMemo(

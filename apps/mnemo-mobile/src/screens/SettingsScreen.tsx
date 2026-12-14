@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useConnection } from '../context/ConnectionContext';
+import { LegacyRecovery } from '../components/LegacyRecovery';
 import { useThemePreference } from '../context/ThemePreferenceContext';
 import { loadConnection } from '../storage/connectionCredentials';
 import { useMobileNav } from '../navigation/MobileNavContext';
@@ -105,6 +107,7 @@ export function SettingsScreen() {
           paddingBottom: insets.bottom + 24,
         }}
         keyboardShouldPersistTaps="handled">
+        <LegacyRecovery />
         <Text style={[styles.h1, { color: theme.text }]}>Appearance</Text>
         <Text style={[styles.help, { color: theme.textMuted }]}>
           Light / Dark / System follows the device when System is selected. Your choice is saved on this phone only and
@@ -170,7 +173,7 @@ export function SettingsScreen() {
         <TextInput
           style={[styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
           value={url}
-          onChangeText={setUrl}
+          onChangeText={next => { if (next.trim() !== url.trim()) setToken(''); setUrl(next); }}
           placeholder="libsql://…"
           placeholderTextColor={theme.textMuted}
           autoCapitalize="none"
@@ -217,6 +220,12 @@ export function SettingsScreen() {
           </Pressable>
         )}
 
+        <Pressable style={styles.legalRow} accessibilityRole="link"
+          onPress={() => void Linking.openURL('https://github.com/fwgadmin/mnemo/issues').catch(() =>
+            Alert.alert('Support', 'Visit github.com/fwgadmin/mnemo/issues in a browser.'))}>
+          <Text style={[styles.legalRowText, { color: theme.primary }]}>Help and feedback on GitHub</Text>
+        </Pressable>
+        <Text style={[styles.help, { color: theme.textMuted }]}>Issues are public. Keep notes, database URLs and tokens private.</Text>
         <Text style={[styles.h1, { color: theme.text, marginTop: 32 }]}>Legal</Text>
         <Text style={[styles.help, { color: theme.textMuted }]}>
           Policies for Mnemo Mobile. Review before distributing the app on app stores.

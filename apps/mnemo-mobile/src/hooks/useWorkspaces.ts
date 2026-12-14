@@ -1,4 +1,4 @@
-import type { Client } from '@libsql/client/web';
+import type { DatabaseClient as Client } from '../data/database';
 import { useCallback, useEffect, useState } from 'react';
 import { discoverWorkspaces, workspaceCacheKey, workspaceList, type Workspace } from '../data/workspaces';
 import { kvGetItem, kvSetItem } from '../storage/asyncStorageSafe';

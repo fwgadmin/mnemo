@@ -31,6 +31,12 @@ export async function create(note: Note) {
   return { ...note, ref: result.lastInsertRowId };
 }
 
+/** Import v1 unsent edits once. Repeating recovery cannot overwrite an edited copy. */
+export async function recover(note: Note) {
+  const db = await database();
+  await db.runAsync('INSERT OR IGNORE INTO notes (id, data) VALUES (?, ?)', note.id, JSON.stringify(note));
+}
+
 export async function update(note: Note) {
   const db = await database();
   const result = await db.runAsync('UPDATE notes SET data = ? WHERE id = ?', JSON.stringify(note), note.id);

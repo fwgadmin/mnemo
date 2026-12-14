@@ -1,4 +1,4 @@
-import type { Client } from '@libsql/client/web';
+import type { DatabaseClient as Client } from '../data/database';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { InteractionManager } from 'react-native';
 import { createTursoClient } from '../data/turso';

@@ -3,6 +3,7 @@
  */
 /** Use `/web` so Metro never bundles `node.js` → `sqlite3.js` (native `libsql` + `node:buffer`). */
 import { createClient, type Client } from '@libsql/client/web';
+import { bindDatabase, type DatabaseClient } from './database';
 import { randomUUID } from '../lib/randomUUID';
 import type { CreateNoteInput, Note, NoteListItem, SearchResult, UpdateNoteInput } from '../types';
 import { ftsMatchFromUserQuery, likeWordsFromUserQuery, snippetForSearchResult } from '../lib/searchQuery';
@@ -19,8 +20,8 @@ function isTenantRefUniqueConstraint(err: unknown): boolean {
   return msg.includes('UNIQUE constraint failed') && (msg.includes('notes.ref') || msg.includes('tenant_id'));
 }
 
-export function createTursoClient(url: string, authToken: string): Client {
-  return createClient({ url, authToken });
+export function createTursoClient(url: string, authToken: string): DatabaseClient {
+  return bindDatabase(createClient({ url, authToken }), url);
 }
 
 async function loadOutgoingLinkIds(client: Client, sourceId: string): Promise<string[]> {
