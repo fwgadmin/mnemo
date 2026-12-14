@@ -5,31 +5,25 @@
 
 export const LEGAL_EFFECTIVE_DATE = 'April 9, 2026';
 
+export const PRIVACY_EFFECTIVE_DATE = 'December 13, 2026';
 export const PRIVACY_POLICY = `
-Mnemo Mobile (“the App”) is provided by the Mnemo project. This Privacy Policy describes how information is handled when you use the App on your device.
+Mnemo Mobile is an open-source notes app. You can write and search device notes without an account.
 
-Information you provide
-• Database connection: If you enter a Turso (or compatible libSQL) URL, authentication token, and optional tenant identifier, those values are stored on your device so the App can connect to your chosen database. They are not sent to us as the app publisher unless you separately share them.
-• Notes and content: Your notes, titles, tags, and related data are processed and stored according to your database provider’s terms and your own configuration. The App does not upload your note content to servers we operate solely because you installed the App.
+Notes on this device
+Device notes are saved in this installation. Connecting a database does not upload them. Delete individual notes in the app. Removing the app can erase device notes, unsent changes and cached copies. Save important text elsewhere first. Your device backup settings may affect how long copies remain available.
 
-Local storage and sync
-• The App may cache notes and settings locally (including in secure storage where available) to improve performance and offline use.
-• Category colors and UI preferences may be stored on the device and, if you use a remote database that supports key-value sync, merged with preferences stored there.
+Optional database sync
+When you connect a compatible Turso or libSQL database, the app sends your token and database requests to the endpoint you choose. Those requests can include note content, titles, tags, links, workspace identifiers, searches and category preferences. Your provider receives connection information such as your IP address. Its terms and backup settings apply. Use only a database you trust.
 
-Network
-• When online, the App communicates with the database endpoint you configure (for example Turso). That provider’s privacy policy governs data at rest and in transit on their systems.
+Local storage and retention
+The app stores connection details on this device, using secure storage when available and a local fallback otherwise. Synced notes, search snippets, workspace names and pending edits can be stored locally for offline use. Older offline changes that have no database address can be copied into the device notebook from Settings. They are never sent automatically.
 
-Analytics and advertising
-• The App does not include third-party advertising SDKs or behavioral analytics from the publisher of this policy. If you build a variant that adds analytics, disclose that separately.
+To stop syncing, choose Forget Turso connection in Settings. This clears saved connection details in the app. Cached data and queued changes can remain on the device and pending changes can sync if you reconnect to the same database and workspace. Revoke tokens with your provider. To remove synced notes, delete them while connected and verify the changes on the server. Contact your provider about backups and retention.
 
-Children
-• The App is not directed at children under 13 (or the age required in your jurisdiction). Do not use the App to collect personal information from children without appropriate consent.
+Publisher and support
+Mnemo does not operate a note hosting service or include publisher advertising or behavioral analytics. External links you open are subject to the destination’s privacy practices. Support requests at https://github.com/fwgadmin/mnemo/issues are public and handled through GitHub. Never include private notes, tokens, database addresses or personal details there. You can edit your own post or request removal through GitHub.
 
-Changes
-• We may update this policy. The effective date at the top will change when we do. Continued use of the App after changes constitutes acceptance of the updated policy.
-
-Contact
-• For privacy questions about this open-source client, use the contact or issue tracker published with the Mnemo repository you obtained the App from.
+This app is not directed at children under 13. We will update this notice and its effective date when our practices change.
 `.trim();
 
 export const TERMS_OF_USE = `

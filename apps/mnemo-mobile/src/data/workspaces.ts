@@ -1,18 +1,12 @@
 import type { Client } from '@libsql/client/web';
+import { databaseKey } from './database';
 import { getAppKv } from './turso';
+
+export { databaseKey };
 
 export type Workspace = { id: string; name: string };
 
 export const workspaceCacheKey = (database: string) => 'mnemo_workspaces_v2:' + database;
-
-export function databaseKey(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.host.toLowerCase() + parsed.pathname.replace(/\/+$/, '');
-  } catch {
-    return '';
-  }
-}
 
 function validId(value: unknown): value is string {
   return typeof value === 'string' && /^[\w-]{1,64}$/.test(value);

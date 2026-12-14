@@ -1,5 +1,5 @@
 import * as device from '../data/deviceNotes';
-import type { Client } from '@libsql/client/web';
+import type { DatabaseClient as Client } from '../data/database';
 import { randomUUID } from '../lib/randomUUID';
 import { createNote, deleteNote, getNote, listNotes, updateNote } from '../data/turso';
 import { refreshOutgoingLinksForNote } from '../data/noteLinks';
@@ -35,15 +35,15 @@ export async function loadNotesWithFallback(
   if (isOnline) {
     try {
       const rows = await listNotes(client, tenantId);
-      await saveNoteListCache(tenantId, rows);
+      await saveNoteListCache(client, tenantId, rows);
       return { notes: rows, fromCache: false };
     } catch {
-      const cached = await loadNoteListCache(tenantId);
+      const cached = await loadNoteListCache(client, tenantId);
       return { notes: cached ?? [], fromCache: true };
     }
   }
 
-  const cached = await loadNoteListCache(tenantId);
+  const cached = await loadNoteListCache(client, tenantId);
   return { notes: cached ?? [], fromCache: true };
 }
 
@@ -59,14 +59,14 @@ export async function loadNoteWithFallback(
     try {
       const remote = await getNote(client, noteId);
       if (remote?.tenantId === tenantId) {
-        await saveNoteCache(remote);
+        await saveNoteCache(client, remote);
         return remote;
       }
     } catch {
       // fall through
     }
   }
-  const cached = await loadNoteCache(noteId);
+  const cached = await loadNoteCache(client, tenantId, noteId);
   return cached?.tenantId === tenantId ? cached : null;
 }
 
@@ -89,8 +89,9 @@ export async function persistNoteUpdate(
   };
 
   if (!client) return device.update(merged);
-  await saveNoteCache(merged);
-  await mergeNoteIntoListCache(tenantId, merged);
+  if (base.tenantId !== tenantId) throw new Error('Workspace changed');
+  await saveNoteCache(client, merged);
+  await mergeNoteIntoListCache(client, tenantId, merged);
 
   const input = fullUpdateFromNote(merged);
 
@@ -99,14 +100,14 @@ export async function persistNoteUpdate(
       const updated = await updateNote(client, input, tenantId);
       if (!updated) throw new Error('Note unavailable');
       await refreshOutgoingLinksForNote(client, merged.id, tenantId);
-      await saveNoteCache(updated);
-      await mergeNoteIntoListCache(tenantId, updated);
+      await saveNoteCache(client, updated);
+      await mergeNoteIntoListCache(client, tenantId, updated);
       return updated;
     } catch {
-      await enqueueUpdate(tenantId, input);
+      await enqueueUpdate(client, tenantId, input);
     }
   } else {
-    await enqueueUpdate(tenantId, input);
+    await enqueueUpdate(client, tenantId, input);
   }
 
   return merged;
@@ -136,8 +137,8 @@ export async function persistNoteCreate(
   };
 
   if (!client) return { note: await device.create(stub), id };
-  await saveNoteCache(stub);
-  await mergeNoteIntoListCache(tenantId, stub);
+  await saveNoteCache(client, stub);
+  await mergeNoteIntoListCache(client, tenantId, stub);
 
   const createInput: CreateNoteInput & { id: string } = {
     id,
@@ -152,15 +153,15 @@ export async function persistNoteCreate(
     try {
       const created = await createNote(client, createInput);
       await refreshOutgoingLinksForNote(client, created.id, tenantId);
-      await saveNoteCache(created);
-      await mergeNoteIntoListCache(tenantId, created);
+      await saveNoteCache(client, created);
+      await mergeNoteIntoListCache(client, tenantId, created);
       return { note: created, id: created.id };
     } catch {
-      await enqueueCreate(tenantId, createInput);
+      await enqueueCreate(client, tenantId, createInput);
       return { note: stub, id };
     }
   } else {
-    await enqueueCreate(tenantId, createInput);
+    await enqueueCreate(client, tenantId, createInput);
     return { note: stub, id };
   }
 }
@@ -172,17 +173,17 @@ export async function persistNoteDelete(
   noteId: string,
 ): Promise<void> {
   if (!client) return device.remove(noteId);
-  await removeNoteCache(noteId);
-  await removeNoteFromListCache(tenantId, noteId);
+  await removeNoteCache(client, tenantId, noteId);
+  await removeNoteFromListCache(client, tenantId, noteId);
 
   if (isOnline) {
     try {
       await deleteNote(client, noteId, tenantId);
     } catch {
-      await enqueueDelete(tenantId, noteId);
+      await enqueueDelete(client, tenantId, noteId);
     }
   } else {
-    await enqueueDelete(tenantId, noteId);
+    await enqueueDelete(client, tenantId, noteId);
   }
 }
 

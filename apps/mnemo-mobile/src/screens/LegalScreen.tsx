@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LEGAL_EFFECTIVE_DATE, PRIVACY_POLICY, TERMS_OF_USE } from '../legal/legalContent';
+import { LEGAL_EFFECTIVE_DATE, PRIVACY_EFFECTIVE_DATE, PRIVACY_POLICY, TERMS_OF_USE } from '../legal/legalContent';
 import { useMobileNav } from '../navigation/MobileNavContext';
 import { useAppTheme } from '../theme/theme';
 
@@ -34,7 +34,7 @@ export function LegalScreen({ doc }: Props) {
           paddingHorizontal: 16,
           paddingBottom: insets.bottom + 24,
         }}>
-        <Text style={[styles.effective, { color: theme.textMuted }]}>Effective: {LEGAL_EFFECTIVE_DATE}</Text>
+        <Text style={[styles.effective, { color: theme.textMuted }]}>Effective: {doc === 'privacy' ? PRIVACY_EFFECTIVE_DATE : LEGAL_EFFECTIVE_DATE}</Text>
         <Text style={[styles.body, { color: theme.text }]}>{body}</Text>
       </ScrollView>
     </View>

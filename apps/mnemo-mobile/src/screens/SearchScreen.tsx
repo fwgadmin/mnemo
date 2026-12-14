@@ -40,7 +40,7 @@ export function SearchScreen() {
         const rows = await searchNotes(client, q.trim(), tenantId);
         setResults(rows);
       } else {
-        const cached = await loadNoteListCache(tenantId);
+        const cached = await loadNoteListCache(client, tenantId);
         const ql = q.trim().toLowerCase();
         const filtered = (cached ?? []).filter(
           n =>
